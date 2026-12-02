@@ -1,0 +1,597 @@
+# Final Project: Where Work Pays - U.S. Wages, Inflation, and Geography
+
+In this final project, you will use official U.S. Bureau of Labor Statistics (BLS) datasets and R (tidyverse, ggplot2, shiny, shinydashboard, and lm()) to build an interactive 3-tab R Shiny Data Story (app.R) investigating how wages, inflation, job turnover, and geographic location interact across the American labor market. Together, these datasets provide monthly macroeconomic time series (2015–2025), county-level industry distributions, and occupational wage percentiles across more than 300 Metropolitan Statistical Areas (MSAs).
+
+## Quick Start
+
+1. Install R (version 4.1.0 or later) and the packages listed below.
+2. Run `Rscript fetch_bls_data.R` from the project directory to download the datasets into `data/`.
+3. Open `app.R` in RStudio and click **Run App**, or launch `shiny::runApp()` from the R console.
+
+The `data/` directory is generated locally and is not included in the starter repository. The app should load CSVs using relative paths and must not make live BLS API calls.
+
+Important: The datasets are not included in this repository - you must download them yourself by running the starter script fetch_bls_data.R. Use at least 2 of the 4 BLS datasets tailored to your chosen lens, and build your dashboard on top of the provided 3-tab starter template app.R (which already includes all responsive layout CSS and # TODO markers showing exactly where to place your R code). If you wish, you may download other datasets of your choosing, though this is not required.
+
+## Project Deliverables ("What Goes Where")
+
+Your project has two code deliverables (run locally via Rscript fetch_bls_data.R and shiny::runApp(); cloud deployment to Posit Connect Cloud is optional extra credit):
+
+| File | Responsibility |
+| --- | --- |
+| fetch_bls_data.R | Acquires the BLS datasets into data/ (customized with your chosen NAICS sectors / time series). Run this locally to populate data/; never call live BLS APIs inside app.R. |
+| --- | --- |
+| app.R (starting from the provided app.R template, plus data/) | Your complete 3-tab interactive Shiny Data Story: loads and cleans your chosen data/*.csv files, runs your statistical hypothesis test, presents your introduction, data audit, 6+ interactive ggplot2 visualizations (EDA), written insights, and - in the final modeling section - builds your lm() model with diagnostics and a live predict() predictor tailored to your chosen topic (e.g., wages, inflation, unemployment, job turnover, employment scale, etc.). |
+## Setup & Fetching the Data
+
+#### Prerequisites: Install R & RStudio First
+
+Before running fetch_bls_data.R or shiny::runApp(), make sure you have R (>= 4.1.0, recommended R 4.4.x or 4.5.x) and RStudio Desktop installed on your computer (see Module 1: Installing R and RStudio Desktop if you need setup instructions).
+
+#### Install Required R Packages
+
+```r
+install.packages(c(
+```
+"httr2", "jsonlite", "tidyverse", "readxl", "scales",
+"broom", "shiny", "shinydashboard", "ggridges"
+```bash
+))
+install.packages(c(
+```
+"httr2", "jsonlite", "tidyverse", "readxl", "scales",
+"broom", "shiny", "shinydashboard", "ggridges"
+```bash
+))
+```
+#### Run the Data-Fetching Script
+
+From inside the 306/ directory:
+
+```bash
+Rscript fetch_bls_data.R
+```
+(Optional) If you modify fetch_bls_data.R to pull 20 years in a single API call instead of 10-year chunks and raise the daily rate limit from 25 to 500 queries, register for a free key at https://data.bls.gov/registrationEngine/ and set BLS_API_KEY before running:
+
+```bash
+export BLS_API_KEY="your_key_here"
+Rscript fetch_bls_data.R
+```
+## BLS Acronyms & Glossary
+
+- BLS - Bureau of Labor Statistics, the principal U.S. federal agency measuring labor market activity, working conditions, and price changes.
+- CPI / CPI-U - Consumer Price Index (All Urban Consumers), measuring monthly inflation across consumer goods and services (overall, core, food, shelter, energy).
+- CES - Current Employment Statistics, an employer payroll survey tracking total nonfarm jobs and average hourly earnings.
+- LAUS / CPS - Local Area Unemployment Statistics / Current Population Survey, household-based data producing the official unemployment rate (U-3).
+- JOLTS - Job Openings and Labor Turnover Survey, tracking monthly job openings, hires, voluntary quits, and layoffs/discharges.
+- QCEW - Quarterly Census of Employment and Wages, near-complete county-level employment and weekly wage counts derived from Unemployment Insurance filings.
+- OEWS - Occupational Employment and Wage Statistics, annual estimates of employment and wage percentiles (10th–90th) by occupation and region.
+- NAICS - North American Industry Classification System, numeric codes grouping businesses by industry (e.g., 51 Information, 62 Healthcare).
+- SOC - Standard Occupational Classification, hierarchical codes grouping workers by occupation.
+- MSA - Metropolitan Statistical Area, a U.S. metro region (city + surrounding suburbs).
+- FIPS & US000 - Federal Information Processing Standards 5-character geographic ID used in QCEW: e.g., "06085" = a single county (Santa Clara County, CA), "06000" = an entire state (California statewide total), and "US000" = the entire United States national total (dropped by fetch_bls_data.R from bls_qcew_county.csv to avoid double-counting, but useful as an official national benchmark in Task 3).
+- Location Quotient (loc_quotient) - Ratio measuring whether an occupation is more (> 1.0) or less (< 1.0) concentrated in a metro area than the U.S. average.
+## Real-World Chart & Dashboard Examples Online
+
+Explore how these exact datasets are visualized publicly for inspiration (notice that official portals mostly use line, bar, and map views; your violin, ridgeline, and dumbbell charts will go deeper):
+
+Official BLS Visuals: BLS News Release Charts · The Economics Daily (TED) · QCEW County Map · OEWS Maps & Charts
+USAFacts (nominal vs. real wage comparisons)
+Interactive Series Explorers (FRED): Hourly Earnings (`CES0500000003`) · CPI (`CPIAUCSL`) · JOLTS Openings (`JTSJOL`) · Unemployment (`UNRATE`)
+## Project Tasks & Execution Hints
+
+### Task 1: Acquire Data & Define Your Analytical Focus
+
+Download the starter datasets and expand your scope:
+Run Rscript fetch_bls_data.R to generate the starter CSVs in data/.
+Open fetch_bls_data.R and uncomment or add extra datasets that fit your topic - for example, additional NAICS industries in qcew_industries, extra BLS series IDs in series_map, or the commented-out blocks for OEWS statewide (st), nonmetropolitan (bos), or prior-year/quarterly QCEW data.
+Choose one primary focus area (or design your own), pick at least 2 of the 4 BLS datasets, and write 3–5 research questions that connect across them. (Wages are a great focus, or you can explore inflation, unemployment, hiring/quits, business size, or regional job mix - choose whichever topic interests you most!)
+Wages, Inflation & Job Turnover (bls_timeseries.csv + QCEW or OEWS): Compare how paychecks (Avg_Hourly_Earnings_Private), inflation (CPI_* for Shelter, Food, Energy), unemployment, and JOLTS hiring, quits, and layoffs moved from 2015–2025.
+Hint: Pivot wide (pivot_wider()), rescale series to Index = 100 for your chosen window, compare Year-over-Year % changes across eras (2015–2019, 2020, 2021–2023, 2024–2025), and engineer Real_Wage or quits_to_layoffs.
+Industry Spotlight (bls_qcew_county.csv + bls_oews_national.csv): Compare sectors such as Tech, Healthcare, Manufacturing, Finance, or Retail/Hospitality on wages, total jobs, business count, or workplace size (workers_per_estab).
+Hint: Drop total/non-county QCEW rows and group detailed OEWS jobs by 2-digit SOC prefixes ("15-" Tech/Math, "29-" Healthcare, "51-" Production, "41-" Sales, "35-" Food Prep).
+Geographic Divide (bls_qcew_county.csv + bls_oews_msa.csv): Compare 3–5 states, U.S. regions, or metro areas (e.g., San Jose, Detroit, Las Vegas, DC) on pay levels, local job mix (jobs_1000), and occupational specialization (loc_quotient).
+Hint: Join state_lookup on the 2-digit state_fips prefix in QCEW, and compare o_group == "major" or "detailed" roles across MSAs.
+Career Earnings & Pay Gaps (bls_oews_national.csv + bls_oews_msa.csv): Contrast entry-level (a_pct10), typical (a_median), and senior (a_pct90) pay across occupations and metro areas.
+Hint: Filter to o_group == "detailed" and compute spread_ratio (a_pct90 / a_pct10), dollar gap (a_pct90 - a_pct10), or pay_skew.
+### Task 2: Audit, Clean & Prepare the Datasets
+
+fetch_bls_data.R already parses API dates, drops "M13" annual-average duplicates from monthly series, coerces OEWS * / # / ** suppression markers to NA, and drops QCEW "N" suppressed rows. Real-world gaps and quirks still remain in the downloaded CSVs; you must audit, clean, and document your preparation steps at the top of app.R (running once at startup before ui/server) and summarize them in your app's Overview & Data Audit tab:
+
+Missing Values in bls_timeseries.csv (2025-10-01):
+Hint: Inspect missing values (colSums(is.na(...))) and read the footnotes column. Several CPI metrics and the unemployment rate are NA in October 2025 due to the 2025 lapse in appropriations. Decide and justify how to handle them (e.g., check how lag(value, 12) behaves around 2025-10-01, mask/drop missing dates in real-wage or YoY calculations, and annotate the gap on charts).
+Suppressed & Top-Coded Wages in bls_oews_*.csv:
+Hint: Check NA counts across wage and employment columns. Jobs without standard 2,080-hour schedules (e.g., teachers, airline/commercial pilots) have NA in hourly columns (h_mean, h_median), ultra-high-paid roles (e.g., CEOs, surgeons) hit BLS's top-coding ceiling (NA in a_pct90, and even a_median for surgeons), and nearly 3,000 MSA rows lack tot_emp and/or loc_quotient. Use annual columns when comparing across all occupations, and explicitly handle or annotate NAs before dumbbells, scatter plots, or regression models.
+Leading Zeros, Non-County Rows & Territories in bls_qcew_county.csv:
+Hint: Always force character type when reading area_fips (and OEWS area) with read_csv(..., col_types = cols(area_fips = col_character())) so "01001" doesn't become 1001. Drop unknown/unassigned county rows ending in "999" (like "06999", plus any statewide "000" rows if you download non-county slices - an end-anchored regex (000|999)$ handles both cleanly), and filter str_sub(area_fips, 1, 2) <= "56" if mapping only the 50 states + DC (excluding Puerto Rico "72" and Virgin Islands "78"). Guard against zero/non-positive values before computing ratios or log scales. Also check county counts per industry; notice that private-sector Healthcare has noticeably fewer reported counties than Retail due to county-level disclosure suppression, which is worth documenting.
+- SOC Hierarchy Double-Counting (bls_oews_*.csv):
+Hint: OEWS files stack nested summary levels in the same table via the o_group column. For example, in bls_oews_national.csv, the exact same 1.65M Software Developers are counted five separate times - as detailed (15-1252 Software Developers), inside broad (15-1250), inside minor (15-1200), inside major (15-0000 Computer & Mathematical), and inside total (00-0000 All Occupations). Summing tot_emp without filtering o_group gives ~771M U.S. workers instead of the real 154M (5× overcounted!), and a "Top 10 Jobs" chart would rank "All Occupations" alongside individual careers. Always filter to one o_group level per chart or summary - use filter(o_group == "detailed") for individual jobs or filter(o_group == "major") for broad career families (note: bls_oews_msa.csv has three levels: "total", "major", and "detailed").
+Small-Area Outlier Noise (bls_oews_msa.csv & bls_qcew_county.csv):
+Hint: Because loc_quotient is a share ratio (local job share ÷ U.S. job share), a tiny MSA with only ~150–200 workers in a rare occupation can spike above 150–300 and squash the x-axis of a scatter plot; similarly, a small rural county with just a few establishments (e.g., one large factory or data center) can produce extreme workers_per_estab or weekly wage outliers that stretch violin/ridgeline plots. Test a minimum employment cutoff (e.g., tot_emp >= 500 or >= 1,000) for MSA scatter plots and inspect/annotate upper-tail outliers in county distributions.
+Mixed Time-Series Units (bls_timeseries.csv):
+Hint: value mixes dollars, percentages, thousands of workers/openings, and CPI index points. Never plot raw values on one shared y-axis - instead, rescale each series's values for the time segment you are displaying (for example, normalize to Index = 100 at the start of the selected window via 100 * value / first_value_in_window so all lines start at 100 and show % change over that segment, or apply min-max / z-score scaling), compute YoY % changes, or use faceted small multiples (facet_wrap(~ metric, scales = "free_y")).
+String Cleaning, Dates & Feature Engineering:
+Hint: In bls_timeseries.csv, parse date and use ordered month labels (month(date, label = TRUE)) so heatmaps stay in calendar order (Jan → Dec) rather than alphabetical order (Apr → Sep). In bls_qcew_county.csv, the qtr column contains the letter "A" (Annual average) rather than a number 1–4, so keep it as text rather than converting it to a numeric quarter (only optional quarterly QCEW downloads use "1"–"4"). Clean display labels (industry_label underscores, long hyphenated MSA names like "San Jose-Sunnyvale-Santa Clara, CA", or ", All Other" suffixes via stringr), and engineer derived features from the table below:
+| Engineered Feature | Dataset(s) | Formula | What It Measures |
+| --- | --- | --- | --- |
+| Real_Wage | bls_timeseries.csv (pivoted wide) | Avg_Hourly_Earnings_Private × (CPI_base / CPI_All_Items) | Inflation-adjusted purchasing power of hourly pay in constant dollars of your chosen reference month (where CPI_base is that reference month's CPI_All_Items value, e.g., Dec 2025). |
+| --- | --- | --- | --- |
+| quits_to_layoffs | bls_timeseries.csv (pivoted wide) | JOLTS_Quits_k / JOLTS_Layoffs_Discharges_k | Worker bargaining power / labor tightness - values well above 1 mean workers are voluntarily quitting faster than they are being laid off. |
+| --- | --- | --- | --- |
+| workers_per_estab | bls_qcew_county.csv | annual_avg_emplvl / annual_avg_estabs | Average workplace size (total employees ÷ number of business locations) in a county and industry - e.g., 1,000 workers across 50 stores = 20 workers per business. |
+| --- | --- | --- | --- |
+| spread_ratio | bls_oews_national.csv (or MSA) | a_pct90 / a_pct10 | Career earnings upside - how many times more the top 10% earn than the bottom 10% in the same occupation. |
+| --- | --- | --- | --- |
+| pay_skew | bls_oews_national.csv (or MSA) | (a_mean - a_median) / a_median | Top-heaviness of pay - how far high-end earners pull the average (a_mean) above the typical worker (a_median). |
+| --- | --- | --- | --- |
+| Metro Pay Premium (%) | bls_oews_msa.csv + bls_oews_national.csv (joined on occ_code) | 100 × (a_median_msa - a_median_nat) / a_median_nat | Percentage premium (or discount) a metro area pays for the same occupation compared to the U.S. national median. |
+### Task 3: "Typical Geographic Unit" vs. "Typical Worker / Business" (Weighted vs. Unweighted)
+
+Important - Applies to Any Metric (Not Just Wages!): Comparing a typical place (unweighted) vs. a typical worker or business (weighted) works for any county- or metro-level average:
+
+Weekly Wages (annual_avg_wkly_wage in QCEW - worked example below): Unweighted county median (typical county) vs. employment-weighted average (typical worker).
+Workplace Size (workers_per_estab in QCEW): Unweighted median across counties vs. weighted average across all businesses (sum(annual_avg_emplvl) / sum(annual_avg_estabs)).
+Metro Occupation Share (jobs_1000 in OEWS MSA - jobs in that occupation per 1,000 local jobs): Unweighted median across metro areas vs. weighted average across all U.S. metro workers.
+Worked Example (Weekly Wages in bls_qcew_county.csv): Each county row gives one worker's average weekly paycheck (annual_avg_wkly_wage) and the county's combined annual payroll (total_annual_wages ≈ 52 × annual_avg_emplvl × annual_avg_wkly_wage, using 52 weeks/year). Consider two counties in the same industry:
+
+County A: 10 workers earning $500/week → $500 × 52 weeks × 10 workers → total_annual_wages = $260,000
+County B: 990 workers earning $1,500/week → $1,500 × 52 weeks × 990 workers → total_annual_wages = $77,220,000
+Unweighted county median/mean: Gives both counties equal weight (1 vote each) → ($500 + $1,500) / 2 = $1,000/week (typical county).
+Employment-weighted average: Divides combined payroll by 52 × total employment (converting back to a weekly paycheck) → ($260,000 + $77,220,000) / (52 × 1,000) = $1,490/week (typical worker).
+What you need to do:
+
+Pick a metric that fits your chosen lens (e.g., annual_avg_wkly_wage or workers_per_estab in bls_qcew_county.csv, after removing Total_All_Industries and non-county 000/999 rows; or jobs_1000 / a_median in bls_oews_msa.csv). Compute both the unweighted geographic median and the weighted average across your groups, and explain which groups exhibit the largest gap and what that reveals about geographic concentration.
+Visualization Hint (ggplot2): Show the geographic distribution alongside the weighted metric - for example, a violin/boxplot layered with a geom_point() summary marker, a dumbbell chart (geom_segment()), a grouped bar chart (position = "dodge"), or a 50-state scatter of unweighted_median vs. weighted_avg against a y = x (geom_abline()) reference line.
+Verify against official BLS national totals outside your calculations (US000): What is US000? In QCEW's 5-character area_fips system ("06085" = county, "06000" = state), "US000" is BLS's official entire-United-States national total row (which fetch_bls_data.R strips out so counties aren't double-counted). Compare your county-summed weighted averages against BLS's published national or state totals from any of these official sources:
+Raw QCEW CSV summary rows: The same BLS endpoints used by fetch_bls_data.R (e.g., https://data.bls.gov/cew/data/api/2024/a/industry/51.csv) include pre-computed US000 (agglvl_code == 14, own_code == 5 for private sectors; 10/0 for Total) and statewide "XX000" (agglvl_code == 54 or 50) rows.
+- BLS QCEW Data Viewer: Interactive tables for U.S., state, and county private-sector figures.
+- BLS QCEW State & County Map: Interactive map showing national, state, and county figures side by side.
+Hint: If your county sum differs slightly from US000, think about why - small counties with confidential values (disclosure_code == "N") are excluded from bls_qcew_county.csv but included in BLS's official US000 national aggregate. Documenting that discrepancy is a great data-literacy check!
+### Task 4: Visualizations (`ggplot2` - `6+ Distinct Chart Types`)
+
+Your Shiny app must include at least 6 distinct chart types (with interactive Shiny controls such as dropdowns, sliders, or radio buttons), each answering a specific question with clear titles, subtitles, axis labels with units, zero overlapping text, source captions (Source: U.S. Bureau of Labor Statistics), and written insights displayed right beside or below each visualization.
+
+You may choose from the following 10 chart prompts & R hints (adapt them to your chosen Task 1 focus area):
+
+Indexed / Multi-Series Line Chart (bls_timeseries.csv)
+Question: Are private-sector wages keeping pace with inflation across categories (Shelter, Food, Energy)?
+Hint: Rescale each series's values for your chosen time window (e.g., 100 * value / first_value_in_window so every line starts at 100 at the start of that segment) before plotting with geom_line().
+Bar / Grouped Bar Chart (bls_oews_national.csv or bls_timeseries.csv)
+Question: Which occupations pay the highest/lowest median wages, or how do annual JOLTS Hires, Quits, and Layoffs compare over time?
+Hint: Use geom_col() with reorder() and coord_flip() for long occupation titles, or position = "dodge" for annual JOLTS turnover comparisons.
+Violin Plot with Boxplot / Quartile Overlay (bls_qcew_county.csv or bls_oews_msa.csv)
+Question: How unequal are county-level weekly wages within each industry, or occupational medians across ~390 MSAs?
+Hint: Layer geom_violin() with an embedded geom_boxplot(width = 0.12) (and optionally handle extreme upper-tail outliers or log scales) to expose bimodal or heavy-tailed distributions that averages hide.
+Dumbbell / Range Plot (bls_oews_national.csv)
+Question: Which occupations have the widest gap between entry-level (a_pct10) and senior-level (a_pct90) annual pay?
+Hint: Combine geom_segment() connecting a_pct10 to a_pct90 with geom_point() endpoints across 12–18 detailed occupations, and handle top-coded NAs first.
+Scatter / Bubble Plot (bls_oews_msa.csv)
+Question: Does regional job concentration (loc_quotient) correlate with higher median pay (a_median) across metro areas?
+Hint: Filter to 1–2 occupations, map bubble size to total employment (tot_emp, dropping NAs first), apply an employment floor to avoid tiny-MSA noise, and highlight key metro labels cleanly.
+Calendar Heatmap (bls_timeseries.csv)
+Question: How do seasonality and macroeconomic shocks appear across months and years?
+Hint: Plot Year × Month (month(date, label = TRUE)) for Unemployment_Rate_Pct or MoM CPI % change using geom_tile() and a perceptually uniform palette (scale_fill_viridis_c()), and note/highlight the missing 2025-10 cell.
+Ridgeline Plot or Histogram with Density (bls_qcew_county.csv)
+Question: How do county wage distributions compare across sectors or selected states (CA, TX, NY, OH)?
+Hint: Use ggridges::geom_density_ridges() or raincloud/half-violin layouts (geom_violin() + geom_jitter()) to compare full shapes side by side.
+Choropleth Map (bls_qcew_county.csv)
+Question: Where are high- and low-wage counties clustered geographically for a given industry?
+Hint: Install the optional `usmap` package (install.packages("usmap"); see its Mapping vignette), filter to one industry_label (50 states + DC), rename area_fips to fips, and call plot_usmap(regions = "counties", data = df, values = "annual_avg_wkly_wage") + scale_fill_viridis_c().
+Small Multiples (Faceted Line Chart) or Slopegraph (bls_timeseries.csv)
+Question: How did JOLTS Openings, Hires, Quits, and Layoffs evolve around 2020–2025, or how much did CPI categories shift between two benchmark years?
+Hint: For faceted small multiples across mixed-scale series, use facet_wrap(~ metric, scales = "free_y"); for slopegraphs, aggregate to annual means for two years (e.g., 2019 vs. 2024).
+Strip / Beeswarm Plot or Stacked Bar / Treemap (bls_oews_national.csv)
+Question: How do total employment (tot_emp) and median pay (a_median) distribute across major occupation groups or detailed 2-digit SOC families?
+Hint: A jittered strip plot (geom_jitter(), built into ggplot2) sized by tot_emp across 2-digit SOC families shows both workforce size and pay spread at once (optional add-on packages if you want beeswarms or treemaps: install.packages("ggbeeswarm") for `ggbeeswarm`, or install.packages("treemapify") for `treemapify`).
+*(Optional)* Extra NAICS Sectors You Can Uncomment in `fetch_bls_data.R`
+Beyond the 4 starter sectors in qcew_industries, fetch_bls_data.R includes commented-out 2-digit NAICS sectors ready to uncomment (note that BLS uses underscores for ranges like 48_49):
+
+| NAICS Code | Industry | Analytical & Visual Hook |
+| --- | --- | --- |
+| 31_33 | Manufacturing | Broadly distributed industrial employment; pairs well with Construction (23) and Retail (44_45). |
+| --- | --- | --- |
+| 72 | Accommodation & Food Services | Low median wages with resort/urban outliers - strong contrast against Tech (51). |
+| --- | --- | --- |
+| 52 | Finance & Insurance | Even sharper hub concentration than Tech (NYC, Charlotte, Chicago) - extreme upper-tail violin and weighted-vs-unweighted gap. |
+| --- | --- | --- |
+| 54 | Professional, Scientific & Technical Services | Pairs with 51 (Tech) and 52 (Finance) for a "Knowledge Economy Trio." |
+| --- | --- | --- |
+| 21 | Mining, Quarrying & Oil/Gas Extraction | Flips the urban-vs-rural pattern: peak wages appear in rural energy counties (West Texas, North Dakota, Wyoming). |
+| --- | --- | --- |
+| 23 | Construction | Broadly present across nearly all counties; pairs naturally with 31_33 (Manufacturing). |
+| --- | --- | --- |
+| 48_49 | Transportation & Warehousing | Highlights regional logistics/fulfillment hubs vs. 44_45 (Retail Trade). |
+| --- | --- | --- |
+| 61 | Educational Services (Private) | Contrasts college-town/institutional counties against 62 (Healthcare). |
+| --- | --- | --- |
+| 71 | Arts, Entertainment & Recreation | Exposes tourism/resort outlier counties on violin + strip plots. |
+Suggested 4-Sector Bundles: White-Collar Hubs (51, 52, 54, 62) · Goods, Logistics & Retail (23, 31_33, 48_49, 44_45) · Urban vs. Rural Wealth Engines (51, 52, 21, 31_33) · Experience & Care Economy (61, 62, 71, 72).
+
+### Task 5: Statistical Hypothesis Testing & Linear Regression Modeling (`lm()`)
+
+#### Part A: Required Statistical Hypothesis Test (At Least 1 Test)
+
+Move beyond visual inspection by formally testing at least one research question using a statistical hypothesis test from Module 18 (Hypothesis Testing):
+
+| Test Type | R Function | Example BLS Research Questions |
+Two-Sample
+t
+| t-Test (1 continuous vs. 2 groups) | t.test(group1, group2) (optional non-parametric check: wilcox.test()) | Did mean Real_Wage change significantly between 2015–2019 and 2021–2025 (bls_timeseries.csv), or do coastal vs. inland counties differ in Tech weekly wages (bls_qcew_county.csv)? |
+| --- | --- | --- |
+| One-Way ANOVA (1 continuous vs. 3+ groups) | aov(numeric ~ category, data = df) | Do mean county weekly wages (or log(annual_avg_wkly_wage)) differ significantly across all selected private industries (bls_qcew_county.csv)? |
+| --- | --- | --- |
+| Chi-Squared Test (2 categorical variables) | chisq.test(table(var1, var2)) | Is paying above the industry median (high_wage) independent of U.S. region or coastal status (bls_qcew_county.csv)? |
+| --- | --- | --- |
+| Correlation Test (2 continuous variables) | cor.test(x, y) | Is regional job concentration (loc_quotient) significantly correlated with metro median pay (a_median) for a given occupation (bls_oews_msa.csv, with tot_emp >= 500)? |
+What Must Be Displayed in app.R for Your Hypothesis Test:
+
+Clear Null Hypothesis (
+H
+0
+H
+0
+​
+```bash
+ ) and Alternative Hypothesis (
+```
+H
+1
+H
+1
+​
+```bash
+ ) stated in plain language (what "no difference" means for your question)
+```
+Test name, variables/groups compared, and sample size
+p-value where applicable and explicit decision at
+α
+=
+0.05
+α=0.05 (Reject
+H
+0
+H
+0
+​
+vs. Fail to reject
+H
+0
+H
+0
+​
+```bash
+ ) plus a plain-English conclusion that explains the real-world takeaway (e.g., "After adjusting for inflation into Dec 2025 dollars, average hourly pay was $1.39/hr higher in 2021–2025 than in 2015–2019, a gap far too large to be explained by random chance (p < 0.001).")
+```
+#### Part B: Required Linear Regression Modeling (`lm()`) & Live Prediction Tab
+
+Choose a dataset and research question where a linear regression model (lm()) is well-suited, build the model cleanly inside app.R, display its statistical evaluation and diagnostics, and provide an interactive prediction interface for users.
+
+#### 1. Example Dataset & Target Ideas Where `lm()` Applies Well
+
+(These are examples; you do not have to predict salary! Pick whichever target fits your chosen lens. Plain linear lm() models are completely fine; log-transforms and Prediction Intervals are optional enhancements.)
+
+bls_timeseries.csv - Non-Salary: Model Unemployment_Rate_Pct as a function of JOLTS_Job_Openings_k (and pre- vs. post-2020 era), or model JOLTS_Quits_k from JOLTS_Job_Openings_k and Unemployment_Rate_Pct (dropping the missing 2025-10-01 month).
+bls_timeseries.csv - Non-Salary: Model CPI_All_Items YoY % change from CPI_Shelter, CPI_Food, and CPI_Energy YoY % changes.
+bls_qcew_county.csv: Model annual_avg_emplvl (or log(annual_avg_emplvl)) from annual_avg_estabs and industry_label to quantify how business count scales into local jobs across sectors.
+bls_timeseries.csv: Model wage_yoy_pct against Unemployment_Rate_Pct or quits_to_layoffs across post-2015 eras using Year-over-Year % changes rather than raw trending levels.
+bls_qcew_county.csv: Model annual_avg_wkly_wage (or log(annual_avg_wkly_wage)) from annual_avg_estabs / workers_per_estab and industry_label (after removing Total_All_Industries, 000/999 non-county rows, territories > "56", and non-positive values).
+Metro Concentration vs. Pay (bls_oews_msa.csv): Filter to one detailed occupation with an employment floor (e.g., tot_emp >= 500) and model a_median from loc_quotient and tot_emp (or log(tot_emp)).
+#### 2. How to Build `lm()` Inside `app.R` *(Last Section - After EDA & Hypothesis Testing)*
+
+Every app.R file has three sections from top to bottom: (1) Data loading, cleaning & hypothesis testing at the top of app.R (above ui and server), (2) ui <- dashboardPage(...), and (3) server <- function(input, output, session) { ... }, where you build your EDA charts first and place linear regression model building (lm()) LAST (after EDA and hypothesis testing, outside any reactive() so lm() fits once per session rather than refitting every time a slider moves):
+
+```bash
+# ===== TOP OF app.R (Data Cleaning & Hypothesis Testing) =====
+qcew_clean <- read_csv("data/bls_qcew_county.csv", ...) |> filter(...)
+my_test    <- aov(annual_avg_wkly_wage ~ industry_clean, data = qcew_clean)
+```
+
+```bash
+# ===== MIDDLE OF app.R (UI Layout) =====
+ui <- dashboardPage(...)
+```
+
+```bash
+# ===== BOTTOM OF app.R (Server: EDA Charts First -> Model Building LAST) =====
+server <- function(input, output, session) {
+```
+# 1. Tab 1 (Data Audit) & Tab 2 (EDA / 6+ ggplot2 Charts) outputs go here first...
+# 2. Tab 3A (Statistical Hypothesis Test) output goes here...
+
+# 3. Tab 3B (LAST): Fit lm() ONCE per session (outside reactive()), then predict() reactively
+```r
+  wage_lm <- lm(annual_avg_wkly_wage ~ annual_avg_estabs + workers_per_estab + industry_clean,
+```
+data = qcew_clean)
+
+```r
+  pred_ci <- reactive({
+    user_row <- tibble(
+```
+annual_avg_estabs = input$pred_estabs,
+workers_per_estab = input$pred_wpe,
+industry_clean    = input$pred_industry
+```bash
+    )
+    predict(wage_lm, newdata = user_row, interval = "confidence")
+```
+# If you modeled log(wage), back-transform with exp(...)
+})
+}
+```bash
+# ===== TOP OF app.R (Data Cleaning & Hypothesis Testing) =====
+qcew_clean <- read_csv("data/bls_qcew_county.csv", ...) |> filter(...)
+my_test    <- aov(annual_avg_wkly_wage ~ industry_clean, data = qcew_clean)
+```
+
+```bash
+# ===== MIDDLE OF app.R (UI Layout) =====
+ui <- dashboardPage(...)
+```
+
+```bash
+# ===== BOTTOM OF app.R (Server: EDA Charts First -> Model Building LAST) =====
+server <- function(input, output, session) {
+```
+# 1. Tab 1 (Data Audit) & Tab 2 (EDA / 6+ ggplot2 Charts) outputs go here first...
+# 2. Tab 3A (Statistical Hypothesis Test) output goes here...
+
+# 3. Tab 3B (LAST): Fit lm() ONCE per session (outside reactive()), then predict() reactively
+```r
+  wage_lm <- lm(annual_avg_wkly_wage ~ annual_avg_estabs + workers_per_estab + industry_clean,
+```
+data = qcew_clean)
+
+```r
+  pred_ci <- reactive({
+    user_row <- tibble(
+```
+annual_avg_estabs = input$pred_estabs,
+workers_per_estab = input$pred_wpe,
+industry_clean    = input$pred_industry
+```bash
+    )
+    predict(wage_lm, newdata = user_row, interval = "confidence")
+```
+# If you modeled log(wage), back-transform with exp(...)
+})
+}
+(Why keep wage_lm <- lm(...) outside reactive() in the final modeling section? Because code directly inside server() fits once when a session starts, whereas code inside reactive() would refit the whole model every time a user drags a slider. Always exclude summary/suppressed rows and NAs before fitting, and avoid target leakage.)
+
+#### 3. What Must Be Displayed on Your Tab 3 (`Test, lm() & Predictor`)
+
+Your Shiny app's modeling tab should display all five of the following elements:
+
+Model Specification & Rationale: A brief written card explaining your target variable, predictors, why lm() is appropriate for this subset, and the fitted regression equation.
+Goodness-of-Fit KPIs: Display Sample Size (
+N
+N),
+```bash
+R
+```
+2
+```bash
+R 
+```
+2
+/ Adjusted
+```bash
+R
+```
+2
+```bash
+R 
+```
+2
+, and
+F
+F-statistic / p-value (and optionally Residual Standard Error) in valueBox() cards or a clean summary table.
+Coefficient Table: Display Term, Estimate, Std. Error, t-statistic, p-value, and a plain-language practical interpretation of what each slope means.
+Trend & Diagnostic Plots + Limitations:
+Linear Trend Plot: Scatter plot of actual observations overlaid with geom_smooth(method = "lm").
+Residuals vs. Fitted Plot: Residuals plotted against fitted values with a zero reference line (geom_hline(yintercept = 0)) and brief written notes on linearity, spread, outliers, and model limitations.
+Interactive Prediction Controls & Live Output:
+Input widgets (selectInput(), numericInput(), sliderInput()) for every predictor in your lm() formula.
+Live outputs showing the predicted outcome (e.g., predicted wage, unemployment rate, CPI YoY %, or county employment).
+### Task 6: Build Your 3-Tab Shiny App Using `app.R` *(Cloud Deployment Optional)*
+
+Start from the provided 3-tab starter template app.R - all responsive layout CSS (side-by-side KPI cards, smooth right-pane scrolling, mobile/narrow overlay sidebar, and auto-resizing plots) is already written for you, with # TODO (STEP 1..6) comments showing the exact places to put your R code. (You are welcome to customize the styling or design a different layout if you like, but it is not required.)
+
+#### 1. Project Folder Layout
+
+Keep your project folder flat and clean (keep the app file named app.R so RStudio's green Run App button and shiny::runApp() detect it automatically):
+
+your-bls-shiny-project/
+├── fetch_bls_data.R   # Deliverable 1: downloads raw BLS CSVs into data/
+├── app.R              # Deliverable 2: your 3-tab Shiny Data Story (built from starter app.R)
+└── data/              # Downloaded BLS CSVs loaded via relative paths (read_csv("data/..."))
+├── bls_timeseries.csv
+├── bls_qcew_county.csv
+├── bls_oews_msa.csv
+└── bls_oews_national.csv
+Important: Always load CSVs with relative paths (read_csv("data/...")). Never put install.packages() or live BLS API calls inside app.R.
+
+#### 2. The 3-Tab Layout Inside `app.R`
+
+Tab 1 - Overview & Data Audit: Project focus lens, 3–5 research questions, 3 side-by-side KPI cards, data-audit summary table (2025-10-01 gaps / OEWS suppression / QCEW FIPS filtering), and engineered-features table.
+Tab 2 - Interactive Data Story & Charts: Sidebar filters (conditionalPanel), Task 3 Weighted-vs-Unweighted KPI cards & summary table (with BLS US000 verification note), and 6+ distinct ggplot2 chart types with plain-English insights directly beneath each chart.
+Tab 3 - Test, lm() & Predictor: Task 5A formal hypothesis test table + plain-English conclusion, plus Task 5B lm() diagnostics and live prediction interface.
+#### 3. Test Locally (RStudio or R Console)
+
+(Make sure R (>= 4.1.0) and the required packages from the Setup section are installed on your computer first.)
+
+Launch your app from your project folder (the folder containing app.R and data/) using either of these options:
+
+Option A - RStudio (easiest, 1-click): Open app.R in RStudio and click the green Run App button at the top-right of the script editor pane.
+Option B - R Console (the > prompt - NOT bash/Terminal):
+Inside RStudio: Click the Console tab (bottom-left pane showing the > prompt, not the Terminal tab), set your working directory (Session → Set Working Directory → To Source File Location), and run:
+```bash
+shiny::runApp()
+shiny::runApp()
+```
+From a system Terminal (macOS / Linux / Windows): First cd into your project folder, type R and press Enter to open the interactive R Console (>), then run shiny::runApp() at the > prompt (type q() to exit R when done):
+```bash
+cd path/to/your-bls-shiny-project
+R
+```
+Then at the > R Console prompt:
+```bash
+shiny::runApp()
+shiny::runApp()
+```
+#### 4. Extra Credit *(Optional)* Deploying to Posit Connect Cloud - `0.5 pt`
+
+Deploying online is totally optional (receives 0.5 pt extra credit), and provides a live portfolio URL to share. Follow these steps (modeled on the course ER Injuries Repo · Live Demo):
+
+Use a supported R version (4.4.x or 4.5.x): Posit Connect Cloud supports R 4.0.0–4.6.0 (and |> requires R >= 4.1.0).
+Generate renv.lock right next to app.R: Copy setup.R from shiny-project-er-injuries/ into your project folder and run source("setup.R") (or copy the template's renv.lock directly if you only use shiny, shinydashboard, tidyverse, scales, and broom).
+Create a GitHub account & push to a public GitHub repository:
+Sign up for a free account at https://github.com (if you don't already have one), click + → New repository, name it (e.g., bls-shiny-project), select Public, leave Add a README file unchecked, and click Create repository.
+In your Terminal (from inside your local project folder containing app.R, fetch_bls_data.R, data/, and renv.lock), connect the remote and push your files:
+```bash
+cd path/to/your-bls-shiny-project
+```
+
+# Initialize a local Git repository and set the default branch to main
+```bash
+git init
+git branch -M main
+```
+
+# Connect your local folder to your new GitHub repository
+```bash
+git remote add origin https://github.com/YOUR_USERNAME/bls-shiny-project.git
+```
+
+# Stage all files, commit, and push to GitHub
+```bash
+git add -A
+git commit -m "Initial commit: BLS Shiny final project"
+git push -u origin main
+```
+(Whenever you make updates later, run git add -A, git commit -m "Describe your update", and git push.)
+Publish: Sign in at Posit Connect Cloud (free account) → Publish → authorize the GitHub App → select Shiny, pick your repo/branch, set Primary file to app.R, and click Publish.
+Note on Public Repositories & Originality: Because Posit Connect Cloud's free tier requires a public GitHub repository, another student or group could view your repo. If two submissions are identical or appear copied, we will inspect the Git commit and push history to see who pushed the work to GitHub first, and only the original author/team will receive credit. Commit and push your progress regularly as you build so your Git history clearly reflects your own work.
+
+## R Wrangling Tips: Where to Apply Course Skills
+
+Not sure where to apply the tidyverse tools covered throughout the course? Here are concrete places where regex/strings, pivoting, dates, and joins solve real problems in these BLS datasets:
+
+#### 1. Strings & Regular Expressions (`stringr`)
+
+Drop non-county QCEW rows with an end-anchored regex: filter(!str_detect(area_fips, "(000|999)$")) cleanly removes unassigned/unknown-county rows ("06999") and any statewide ("06000") aggregates without accidentally matching real counties that contain "000" elsewhere.
+Slice FIPS & SOC hierarchy prefixes: Use str_sub(area_fips, 1, 2) to extract the 2-digit State FIPS code ("06" = CA, "36" = NY) and str_sub(occ_code, 1, 2) to group detailed OEWS jobs into major families ("15" = Tech/Math, "29" = Healthcare).
+Shorten long metro and occupation labels for clean charts:
+Remove underscores with an empty string/space
+Condense hyphenated metro names ("San Jose-Sunnyvale-Santa Clara, CA" → "San Jose, CA")
+Truncate long labels before plotting
+Keyword filtering: Filter targeted career subsets ("engineer|developer|analyst|scientist") or inspect missing-value notes.
+#### 2. Reshaping & Pivoting (`tidyr::pivot_wider()` & `pivot_longer()`)
+
+Long → Wide on bls_timeseries.csv (pivot_wider()): The raw time series is stacked in long format (date, metric, value). Pivot wide (pivot_wider(names_from = metric, values_from = value)) so each series is its own column - essential for computing cross-series formulas like Real_Wage (Avg_Hourly_Earnings_Private * (CPI_base / CPI_All_Items)), quits_to_layoffs, etc.
+Long → Wide on bls_qcew_county.csv (pivot_wider()): Pivot county wages wide by industry_label (pivot_wider(id_cols = area_fips, names_from = industry_label, values_from = annual_avg_wkly_wage)) to compare two industries within the exact same county (e.g., computing each county's Tech-minus-Retail wage gap or plotting a county-level scatter of Tech vs. Manufacturing pay).
+Wide → Long for ggplot2 facets & grouped bars (pivot_longer()): After engineering Real_Wage and quits_to_layoffs on your wide time-series table, pivot the columns you want to visualize back into long format (pivot_longer(-date, names_to = "metric", values_to = "value")) to drive facet_wrap(~ metric, scales = "free_y") or grouped annual JOLTS bar charts. You can also pivot a_pct10, a_median, and a_pct90 long to compare wage percentiles across groups.
+#### 3. Dates & Time-Series Windows (`lubridate` & `dplyr::lag()`)
+
+Keep calendar months in Jan–Dec order on heatmaps: Plain text month names (e.g., format(date, "%b")) sort alphabetically (Apr, Aug, Dec, ...) on a ggplot2 axis. Using year(date) and month(date, label = TRUE, abbr = TRUE) returns an ordered factor (Jan < Feb < ... < Dec) so Year × Month calendar heatmaps stay in true chronological order.
+Compute Year-over-Year (YoY) % changes with lag(value, 12): Because dplyr::lag(x, 12) simply looks 12 rows above the current row (it does not inspect calendar dates on its own), follow three rules:
+Always arrange(date) first so rows are in ascending monthly order (otherwise looking 12 rows back compares against the wrong year).
+Do not drop the 2025-10-01 NA row before calling lag(): If you filter(!is.na(value)) first, November and December 2025 shift up by one row and lag(value, 12) silently compares Nov 2025 against Dec 2024 instead of Nov 2024. Keep the 2025-10-01 row as NA so every month stays aligned 12 rows apart, compute 100 * (value / lag(value, 12) - 1), and only filter NAs afterward if needed.
+If your table is still in long format, group_by(metric) first (group_by(metric) |> arrange(date, .by_group = TRUE) |> mutate(...)), or run lag() after pivot_wider(), so the first 12 rows of one metric never accidentally lag into the last rows of a different metric.
+#### 4. Relational Joins (`dplyr::left_join()`)
+
+Join OEWS Metro + National (by = "occ_code"): Filter both bls_oews_msa.csv and bls_oews_national.csv to o_group == "detailed", then left_join() on occ_code to compute Metro Pay Premium (%) (100 * (a_median_msa - a_median_nat) / a_median_nat).
+Attach State Abbreviations & U.S. Regions to QCEW (state_lookup provided in starter app.R): Starter app.R already includes the 51-row state_lookup tibble below (mapping every 2-digit state_fips to state_abbr and official U.S. Census region: Northeast, Midwest, South, West). Extract state_fips = str_sub(area_fips, 1, 2) and call left_join(state_lookup, by = "state_fips") to enable readable state filters in Shiny, multi-state density plots, and regional chisq.test() / aov() comparisons:
+```r
+state_lookup <- tibble(
+```
+state_fips = c(
+"01","02","04","05","06","08","09","10","11","12","13","15","16","17","18",
+"19","20","21","22","23","24","25","26","27","28","29","30","31","32","33",
+"34","35","36","37","38","39","40","41","42","44","45","46","47","48","49",
+"50","51","53","54","55","56"
+```bash
+  ),
+```
+state_abbr = c(
+"AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
+"IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
+"NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
+"VT","VA","WA","WV","WI","WY"
+```bash
+  ),
+```
+region = c(
+"South","West","West","South","West","West","Northeast","South","South","South","South","West","West","Midwest","Midwest",
+"Midwest","Midwest","South","South","Northeast","South","Northeast","Midwest","Midwest","South","Midwest","West","Midwest","West","Northeast",
+"Northeast","West","Northeast","South","Midwest","Midwest","South","West","Northeast","Northeast","South","Midwest","South","South","West",
+"Northeast","South","West","South","Midwest","West"
+```bash
+  )
+)
+state_lookup <- tibble(
+```
+state_fips = c(
+"01","02","04","05","06","08","09","10","11","12","13","15","16","17","18",
+"19","20","21","22","23","24","25","26","27","28","29","30","31","32","33",
+"34","35","36","37","38","39","40","41","42","44","45","46","47","48","49",
+"50","51","53","54","55","56"
+```bash
+  ),
+```
+state_abbr = c(
+"AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
+"IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
+"NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
+"VT","VA","WA","WV","WI","WY"
+```bash
+  ),
+```
+region = c(
+"South","West","West","South","West","West","Northeast","South","South","South","South","West","West","Midwest","Midwest",
+"Midwest","Midwest","South","South","Northeast","South","Northeast","Midwest","Midwest","South","Midwest","West","Midwest","West","Northeast",
+"Northeast","West","Northeast","South","Midwest","Midwest","South","West","Northeast","Northeast","South","Midwest","South","South","West",
+"Northeast","South","West","South","Midwest","West"
+```bash
+  )
+)
+```
+## Deliverables & Grading Rubric (20 Points)
+
+Submit a zip file or GitHub repository link containing your fetch_bls_data.R, app.R (3-tab Shiny dashboard built from the starter app.R), and data/ folder. Your app must run cleanly via shiny::runApp() without runtime errors (Posit Connect Cloud deployment is optional extra credit):
+
+- Introduction & Research Questions (2 pts) - cohesive focus lens, context, at least 2 BLS datasets selected, and 3–5 clear questions presented on Tab 1
+- Data Cleaning & Preparation (3 pts) - documented startup pipeline handling missing values (2025-10-01 gaps / OEWS suppression & top-coding), o_group/FIPS filtering, small-area cutoffs, and feature engineering, summarized on Tab 1
+- Visualizations (6 distinct chart types - 1 pt each) (6 pts) - 6 distinct ggplot2 chart types connected to Shiny controls on Tab 2 with appropriate encodings, legible labels and zero overlapping text.
+- Task 3: Weighted vs. Unweighted Investigation ("Typical County" vs. "Typical Worker") (1 pt) - computing and comparing an unweighted vs. employment-weighted metric across groups (e.g., county median vs. employment-weighted average weekly wages in bls_qcew_county.csv, or unweighted vs. weighted workers_per_estab), explaining what the gap reveals about geographic concentration, and verifying against official BLS US000 / Data Viewer totals (noting small-county disclosure suppression)
+- Statistical Hypothesis Testing (2 pts) - at least one formal test (t.test(), aov(), chisq.test(), or cor.test()) displaying
+H
+0
+H
+0
+​
+/
+H
+1
+H
+1
+​
+, test statistic, p-value, decision at
+α
+=
+0.05
+α=0.05, and a clear plain-English conclusion on Tab 3
+- Linear Regression Modeling (lm()) & Live Predictor (4 pts) - well-suited dataset & lm() model built in the final modeling section (after EDA and hypothesis testing), displaying rationale/equation,
+```bash
+R
+```
+2
+```bash
+R 
+```
+2
+& broom::tidy() coefficients, geom_smooth(method = "lm") + Residuals vs. Fitted diagnostics, and interactive prediction inputs calling predict() with a 95% confidence interval and benchmark comparison on Tab 3
+- Written Insights & Narrative (2 pts) - clear, plain-English interpretation displayed beside each chart, hypothesis test, and model diagnostic inside the Shiny app
+- Extra Credit - Working Shiny app deployed to Posit Connect Cloud (0.5 pt)
+## Video Presentation Requirement (Max 10 Minutes)
+
+You will present your findings by creating a video of a maximum of 10 minutes duration, explaining the code and the workings of your project; all team members must explain their part in the project to receive credit (or walk through the full project if working individually). Share the video URL on Canvas for evaluation. Failing to provide the video will result in a deduction of 2 points. The easiest way to record this video is to start a Google Meet or Zoom meeting and record the session while each team member takes turns walking through their contribution.
