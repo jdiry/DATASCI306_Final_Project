@@ -88,6 +88,7 @@ fetch_bls_timeseries <- function(series_map, start_year = 2015, end_year = 2025)
 
       resp <- request(url) |>
         req_user_agent(BLS_USER_AGENT) |>
+        req_options(http_version = 2) |>  # force HTTP/1.1 (BLS sends an invalid HTTP/2 header)
         req_body_json(payload) |>
         req_timeout(30) |>
         req_retry(max_tries = 3) |>
@@ -161,6 +162,7 @@ fetch_qcew_counties <- function(year = 2024, quarter = "a", industries = qcew_in
 
     resp <- request(url) |>
       req_user_agent(BLS_USER_AGENT) |>
+      req_options(http_version = 2) |>  # force HTTP/1.1 (BLS sends an invalid HTTP/2 header)
       req_timeout(60) |>
       req_retry(max_tries = 3) |>
       req_perform()
@@ -221,6 +223,7 @@ fetch_oews_zip <- function(two_digit_year = "24", geo_suffix = "ma", file_keywor
 
   request(url) |>
     req_user_agent(BLS_USER_AGENT) |>
+    req_options(http_version = 2) |>  # force HTTP/1.1 (BLS sends an invalid HTTP/2 header)
     req_timeout(120) |>
     req_retry(max_tries = 3) |>
     req_perform(path = tmp_zip)
