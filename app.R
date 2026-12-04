@@ -124,52 +124,54 @@ ts_raw <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
 # --- END STEP 1a -------------------------------------------------------------
 
 # 1b. TODO (Task 2): Write your data audit, cleaning, and feature-engineering code here!
-#   - Audit missing values (e.g., 2025-10-01 time-series gaps, OEWS hourly/top-coded NAs)
-#   - Filter non-county rows ending in 000/999 and territories (> "56") in QCEW
-#   - Filter to ONE o_group level in OEWS (e.g., "detailed" or "major") because OEWS
-#     stacks nested summary levels (total/major/minor/broad/detailed) in one table,
-#     so summing without filtering o_group double-counts the same workers up to 5x!
-#   - Guard against zero/non-positive values and apply employment floors where needed
-#   - Engineer derived features for your chosen focus area (e.g., Real_Wage,
-#     quits_to_layoffs, workers_per_estab, spread_ratio, pay_skew, Metro Pay Premium)
-# --- YOUR CODE HERE (STEP 1b: Clean, Audit & Engineer Features) --------------
 
-# ---- Q1: bls_timeseries.csv ----
+# ---- Q1: bls_timeseries.csv ----------------------------------------------------
 # Audit: 6 NAs, all on 2025-10-01 (5 CPI series + unemployment rate).
 # BLS footnote: "Data unavailable due to the 2025 lapse in appropriations".
 # Handling: filled by mean of Sep & Nov 2025, flagged imputed = TRUE.
-# Justification: headline CPI moved only +0.25% from Sep to Nov 2025 (unemployment +0.1 pp), 
+# Justification: headline CPI moved only +0.25% from Sep to Nov 2025 (unemployment +0.1 pp),
 # so interpolation error is negligible (1 of 132 months). Rows are kept (not dropped)
 # so lag(..., 12) stays aligned to calendar months.
-ts_missing <- ts_raw |> filter(is.na(value))
+ts_missing <- ts_raw |> filter(is.na(value))   # used in the Tab 1 audit table
 
-# result:
-# A tibble: 6 × 7
-# series_id      metric                   year month date       value footnotes                                                
-# <chr>          <chr>                   <dbl> <dbl> <date>     <dbl> <chr>                                                    
-#   1 CUSR0000SA0    CPI_All_Items            2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
-# 2 CUSR0000SA0L1E CPI_Core_Ex_Food_Energy  2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
-# 3 CUSR0000SA0E   CPI_Energy               2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
-# 4 CUSR0000SAF1   CPI_Food                 2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
-# 5 CUSR0000SAH1   CPI_Shelter              2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
-# 6 LNS14000000    Unemployment_Rate_Pct    2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations.
+# Display labels & units (value mixes $, %, thousands, and index points)
+# Will be used later for charts
+ts_labels <- tribble(
+  ~metric,                       ~label,                          ~unit,
+  "Avg_Hourly_Earnings_Private", "Avg Hourly Earnings (Private)", "$/hour",
+  "CPI_All_Items",               "CPI: All Items",                "Index",
+  "CPI_Core_Ex_Food_Energy",     "CPI: Core (ex. Food & Energy)", "Index",
+  "CPI_Energy",                  "CPI: Energy",                   "Index",
+  "CPI_Food",                    "CPI: Food",                     "Index",
+  "CPI_Shelter",                 "CPI: Shelter",                  "Index",
+  "Unemployment_Rate_Pct",       "Unemployment Rate",             "%",
+  "Total_Nonfarm_Payrolls_k",    "Nonfarm Payrolls",              "Thousands",
+  "JOLTS_Job_Openings_k",        "Job Openings",                  "Thousands",
+  "JOLTS_Hires_k",               "Hires",                         "Thousands",
+  "JOLTS_Quits_k",               "Quits",                         "Thousands",
+  "JOLTS_Layoffs_Discharges_k",  "Layoffs & Discharges",          "Thousands"
+)
 
+# Wide format: one row per month 
 ts_wide <- ts_raw |>
   select(date, metric, value) |>
   pivot_wider(names_from = metric, values_from = value) |>
   rename(wage = Avg_Hourly_Earnings_Private, cpi = CPI_All_Items) |>
   arrange(date)
 
+# columns with NA
 gap_cols <- c("cpi", "CPI_Core_Ex_Food_Energy", "CPI_Energy",
               "CPI_Food", "CPI_Shelter", "Unemployment_Rate_Pct")
 
+# mark whether the column was empty, and calculate the mean value of lag and lead
 ts_wide <- ts_wide |>
   mutate(
-    imputed = if_any(all_of(gap_cols), is.na),                  # flag interpolated month
+    imputed = if_any(all_of(gap_cols), is.na),                  
     across(all_of(gap_cols),
-           ~ if_else(is.na(.x), (lag(.x) + lead(.x)) / 2, .x))  # NA -> mean of prev & next month
+           ~ if_else(is.na(.x), (lag(.x) + lead(.x)) / 2, .x))  # NA -> mean of sep & nov
   )
 
+# DEC 2025 would be the standard to get the value of the previous dollars 
 cpi_base <- ts_wide$cpi[ts_wide$date == as.Date("2025-12-01")]  # deflate to Dec 2025 dollars
 
 ts_wide <- ts_wide |>
@@ -180,12 +182,46 @@ ts_wide <- ts_wide |>
       year(date) <= 2023 ~ "2021-2023",
       TRUE               ~ "2024-2025"
     ),
-    real_wage = wage * cpi_base / cpi,                      # Dec 2025 dollars
-    real_yoy  = 100 * (real_wage / lag(real_wage, 12) - 1)  # % vs. same month last year
+    month_lbl        = month(date, label = TRUE),           
+    real_wage        = wage * cpi_base / cpi,                       # Dec 2025 dollars
+    real_yoy         = 100 * (real_wage / lag(real_wage, 12) - 1),  # % vs. same month last year
+    quits_to_layoffs = JOLTS_Quits_k / JOLTS_Layoffs_Discharges_k   # >1 = workers quit faster than laid off
   )
 
-print(ts_wide |> filter(year(date) == 2025))
+# Long format for multi-series charts (Index = 100 lines, facets, YoY)
+ts_long <- ts_wide |>
+  rename(Avg_Hourly_Earnings_Private = wage, CPI_All_Items = cpi) |>
+  select(date, era, imputed, all_of(ts_labels$metric), real_wage) |>
+  pivot_longer(-c(date, era, imputed), names_to = "metric", values_to = "value") |>
+  left_join(ts_labels, by = "metric") |>
+  mutate(label = coalesce(label, "Real Hourly Earnings (Dec 2025 $)"),
+         unit  = coalesce(unit, "$/hour")) |>
+  group_by(metric) |>
+  arrange(date, .by_group = TRUE) |>
+  mutate(yoy_pct = if_else(unit == "%", NA_real_,                      # % change of a rate is misleading
+                           100 * (value / lag(value, 12) - 1))) |>     # full series, before any window filter
+  ungroup()
 
+# One row per series: shows how far apart the scales are (for the Tab 1 audit)
+ts_units_audit <- ts_long |>
+  group_by(label, unit) |>
+  summarise(min = min(value, na.rm = TRUE),
+            max = max(value, na.rm = TRUE), .groups = "drop") |>
+  arrange(unit, label)
+
+# Rescale each series to 100 at the first month of a chart's window.
+# Call it inside renderPlot()/reactive() with the date-range inputs so the base resets.
+index_window <- function(long_df, start_date, end_date) {
+  long_df |>
+    filter(date >= start_date, date <= end_date) |>
+    group_by(metric) |>
+    arrange(date, .by_group = TRUE) |>
+    mutate(index = 100 * value / first(value[!is.na(value)])) |>
+    ungroup()
+}
+
+# ---- Q2/Q3: bls_qcew_county.csv ----
+# (A: QCEW cleaning goes here)
 # --- END STEP 1b -------------------------------------------------------------
 
 # TODO: Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
@@ -233,10 +269,14 @@ ui <- dashboardPage(
         class = "sidebar-filter-card",
         div(class = "sidebar-card-title", icon("sliders-h"), " Chart Filters"),
         selectInput("selected_industry", "Category / Sector Filter", choices = filter_choices),
-        sliderInput("min_emp", "Minimum County Employment", min = 0, max = 5000, value = 50, step = 50)
+        sliderInput("min_emp", "Minimum County Employment", min = 0, max = 5000, value = 50, step = 50),
+        dateRangeInput("date_range", "Time Window (Q1 charts)",
+                       start = min(ts_wide$date), end = max(ts_wide$date),
+                       min   = min(ts_wide$date), max = max(ts_wide$date),
+                       format = "yyyy-mm", startview = "year")
       )
     ),
-
+    
     # --- Sidebar Note for Tab 3 (Model) ---
     conditionalPanel(
       condition = "input.tabs == 'model'",
@@ -520,13 +560,13 @@ ui <- dashboardPage(
           box(
             title = "Data Cleaning & Audit Summary (Task 2)",
             status = "warning", solidHeader = TRUE, width = 6,
-            p("TODO: Summarize how you handled missing values (e.g., 2025-10-01 NAs or OEWS suppression), non-county 000/999 rows, territories, and o_group filtering."),
+            p("How we checked and cleaned each dataset at app startup (before ui/server)."),
             tableOutput("audit_table")
           ),
           box(
             title = "Engineered Features Summary (Task 2)",
             status = "success", solidHeader = TRUE, width = 6,
-            p("TODO: List the derived features you created (e.g., Real_Wage, workers_per_estab, spread_ratio, Metro Pay Premium)."),
+            p("Derived variables created for our Time, Place, and Business-size questions."),
             tableOutput("features_table")
           )
         )
@@ -564,10 +604,15 @@ ui <- dashboardPage(
         # Charts 2 & 3
         fluidRow(
           box(
-            title = "Chart 2: TODO (e.g., Indexed Line or Histogram + Density)",
+            title = "Chart 2 (Q1 Time): Did Pay Keep Up with Prices? (Index = 100)",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("chart_2", height = 330),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 2.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "),
+              "From Jan 2015 to Dec 2025, nominal hourly pay rose about 50% while consumer prices rose about 39%, ",
+              "so real (inflation-adjusted) pay grew only about 8%. Real pay spiked in spring 2020, when mostly ",
+              "low-wage workers lost their jobs and the average rose (a composition effect), then fell through 2021–2022 ",
+              "as inflation outpaced raises, before recovering in 2023–2025.",
+              style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
             title = "Chart 3: TODO (e.g., Calendar Heatmap or Faceted Small Multiples)",
@@ -701,19 +746,39 @@ server <- function(input, output, session) {
     valueBox("TODO", "Groups / Time Span", color = "purple", width = NULL)
   })
 
+  # ---- Tab 1: Data Cleaning & Audit Summary (Task 2) ---------------------------
   output$audit_table <- renderTable({
-    # TODO (Task 2): Build a summary tibble of your real audit counts (raw vs. dropped vs. clean)
     tibble(
-      `Audit Check` = c("TODO: Missing values / 2025-10-01 NAs", "TODO: Non-county / territory / o_group filter"),
-      Result        = c("Add your counts here", "Add your counts here")
+      `Audit Check` = c("Time series: missing values",
+                        "Time series: mixed units in value"),
+      # TODO (A): add QCEW rows here, e.g. "QCEW: non-county / territory rows"
+      Result = c(
+        paste0(sum(is.na(ts_raw$value)), " NAs, all on 2025-10-01 (2025 shutdown, per BLS footnote); ",
+               "filled with Sep/Nov average (CPI moved only +0.25%), flagged imputed"),
+        paste0(n_distinct(ts_long$unit), " unit types (", paste(sort(unique(ts_long$unit)), collapse = "; "),
+               "). Never plotted on one raw axis: shown as Index = 100, YoY %, or free-y facets")
+      )
     )
   }, striped = TRUE, width = "100%")
-
+  
+  # ---- Tab 1: Engineered Features Summary (Task 2) -----------------------------
   output$features_table <- renderTable({
-    # TODO (Task 2): List the derived features you engineered and what each measures
     tibble(
-      Feature = c("TODO: Feature 1", "TODO: Feature 2"),
-      Meaning = c("Explain what Feature 1 measures", "Explain what Feature 2 measures")
+      Feature = c("real_wage",
+                  "yoy_pct / real_yoy",
+                  "index (index_window())",
+                  "era",
+                  "quits_to_layoffs",
+                  "month_lbl",
+                  "imputed"),
+      # TODO (A): add QCEW features here, e.g. "region", "workers_per_estab"
+      Meaning = c("Hourly pay in Dec 2025 dollars (wage × CPI_base / CPI)",
+                  "% change vs. the same month one year earlier",
+                  "Each series = 100 at the start of the chart window",
+                  "Period label: 2015–19 / 2020 / 2021–23 / 2024–25",
+                  "JOLTS quits ÷ layoffs; > 1 means workers quit faster than they are laid off",
+                  "Ordered month label (Jan–Dec) so heatmaps stay in calendar order",
+                  "TRUE for the filled-in Oct 2025 month")
     )
   }, striped = TRUE, width = "100%")
 
@@ -746,7 +811,41 @@ server <- function(input, output, session) {
 
   # TODO: Replace each placeholder_plot(...) below with your real ggplot2 charts!
   output$chart_1 <- renderPlot({ placeholder_plot("TODO: Add Chart 1 (e.g., Violin + Boxplot + Weighted Mean)") }, res = 96)
-  output$chart_2 <- renderPlot({ placeholder_plot("TODO: Add Chart 2 (e.g., Indexed Line or Histogram + Density)") }, res = 96)
+  # output$chart_2 <- renderPlot({ placeholder_plot("TODO: Add Chart 2 (e.g., Indexed Line or Histogram + Density)") }, res = 96)
+  # ---- Chart 2 (Q1): Index = 100 lines for nominal wage, CPI, real wage --------
+  index_data <- reactive({
+    req(input$date_range)
+    index_window(ts_long, input$date_range[1], input$date_range[2]) |>
+      filter(metric %in% c("Avg_Hourly_Earnings_Private", "CPI_All_Items", "real_wage"))
+  })
+  
+  output$chart_2 <- renderPlot({
+    df <- index_data()
+    validate(need(n_distinct(df$date) >= 2, "Please select a window of at least 2 months."))
+    
+    covid_start <- as.Date("2020-03-01")
+    covid_end   <- as.Date("2020-12-31")
+    show_covid  <- input$date_range[1] <= covid_end && input$date_range[2] >= covid_start
+    
+    ggplot(df, aes(date, index, color = label)) +
+      { if (show_covid) annotate("rect", xmin = max(covid_start, input$date_range[1]),
+                                 xmax = min(covid_end, input$date_range[2]),
+                                 ymin = -Inf, ymax = Inf, fill = "grey85", alpha = 0.5) } +
+      geom_hline(yintercept = 100, linetype = "dashed", color = "grey50") +
+      geom_line(linewidth = 1) +
+      geom_point(data = filter(df, imputed, metric != "Avg_Hourly_Earnings_Private"),
+                 shape = 21, fill = "white", size = 2.5, show.legend = FALSE) +
+      scale_color_manual(values = c("Avg Hourly Earnings (Private)"     = "#0072B2",
+                                    "CPI: All Items"                    = "#D55E00",
+                                    "Real Hourly Earnings (Dec 2025 $)" = "#009E73")) +
+      labs(title    = "Nominal pay vs. prices vs. real pay",
+           subtitle = paste0("Index = 100 at ", format(min(df$date), "%b %Y\n"),
+                             "grey band = 2020 COVID shock\n",
+                             "open circle = Oct 2025 (interpolated CPI)"),
+           x = NULL, y = "Index (start of window = 100)", color = NULL,
+           caption = "Source: BLS CES & CPI-U. Real pay in Dec 2025 dollars.") +
+      theme_bls()
+  }, res = 96)
   output$chart_3 <- renderPlot({ placeholder_plot("TODO: Add Chart 3 (e.g., Calendar Heatmap or Faceted Small Multiples)") }, res = 96)
   output$chart_4 <- renderPlot({ placeholder_plot("TODO: Add Chart 4 (e.g., Dumbbell Range or Horizontal Bar Chart)") }, res = 96)
   output$chart_5 <- renderPlot({ placeholder_plot("TODO: Add Chart 5 (e.g., Scatter / Bubble Plot or State Density)") }, res = 96)
