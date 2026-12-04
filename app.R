@@ -98,12 +98,17 @@ state_lookup <- tibble(
 #
 # 1a. Uncomment and load the CSVs you plan to use from `data/`:
 # --- YOUR CODE HERE (STEP 1a: Load CSVs from data/) --------------------------
-# qcew_raw <- read_csv(
-#   "data/bls_qcew_county.csv",
-#   col_types = cols(area_fips = col_character(), industry_code = col_character(), .default = col_guess()),
-#   show_col_types = FALSE
-# )
-# ts_raw   <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
+
+# Use of the data for questions 2 and 3
+qcew_raw <- read_csv(
+  "data/bls_qcew_county.csv",
+  col_types = cols(area_fips = col_character(), industry_code = col_character(), .default = col_guess()),
+  show_col_types = FALSE
+)
+
+# Use of the data for question 1
+ts_raw   <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
+
 # oews_nat <- read_csv(
 #   "data/bls_oews_national.csv",
 #   col_types = cols(area = col_character(), occ_code = col_character(), .default = col_guess()),
@@ -430,13 +435,24 @@ ui <- dashboardPage(
         fluidRow(
           box(
             width = 12, status = "primary",
-            h3("TODO: Your Project Title Here (BLS Labor Market Data Story)", style = "margin-top: 0; font-weight: 600;"),
-            p("TODO: Briefly state your Task 1 Focus Area (e.g., Wages/Inflation/Turnover, Industry Spotlight, Geographic Divide, or Career Earnings) and which 2+ BLS datasets you are analyzing.",
+            # h3("TODO: Your Project Title Here (BLS Labor Market Data Story)", style = "margin-top: 0; font-weight: 600;"),
+            h3("WAGES — what shapes how much U.S. workers earn?", style = "margin-top: 0; font-weight: 600;"),
+            
+            # p("TODO: Briefly state your Task 1 Focus Area (e.g., Wages/Inflation/Turnover, Industry Spotlight, Geographic Divide, or Career Earnings) and which 2+ BLS datasets you are analyzing.",
+            #   style = "color: #4a5568;"),
+            # tags$ol(
+            #   tags$li("TODO: Research Question 1..."),
+            #   tags$li("TODO: Research Question 2..."),
+            #   tags$li("TODO: Research Question 3...")
+            p("Focus Area: Wages. Using two BLS datasets — monthly national time series (bls_timeseries.csv, 2015–2025) and 2024 county-level wages (bls_qcew_county.csv) — we examine how U.S. wages changed over time and how they differ across places and business sizes.",
               style = "color: #4a5568;"),
             tags$ol(
-              tags$li("TODO: Research Question 1..."),
-              tags$li("TODO: Research Question 2..."),
-              tags$li("TODO: Research Question 3...")
+              tags$li(tags$b("Time: "),
+                      "How has U.S. wage growth changed over time after adjusting for inflation, especially during the COVID-19 pandemic?"),
+              tags$li(tags$b("Place: "),
+                      "Do average weekly wages differ significantly across U.S. regions (Northeast / Midwest / South / West), and does the gap depend on industry?"),
+              tags$li(tags$b("Business size: "),
+                      "Within the same region, do counties with larger businesses (more workers per establishment) pay significantly higher weekly wages?")
             )
           )
         ),
