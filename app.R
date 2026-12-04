@@ -107,7 +107,7 @@ qcew_raw <- read_csv(
 )
 
 # Use of the data for question 1
-ts_raw   <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
+ts_raw <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
 
 # oews_nat <- read_csv(
 #   "data/bls_oews_national.csv",
@@ -134,6 +134,57 @@ ts_raw   <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
 #     quits_to_layoffs, workers_per_estab, spread_ratio, pay_skew, Metro Pay Premium)
 # --- YOUR CODE HERE (STEP 1b: Clean, Audit & Engineer Features) --------------
 
+# ---- Q1: bls_timeseries.csv ----
+# Audit: 6 NAs, all on 2025-10-01 (5 CPI series + unemployment rate).
+# BLS footnote: "Data unavailable due to the 2025 lapse in appropriations".
+# Handling: filled by mean of Sep & Nov 2025, flagged imputed = TRUE.
+# Justification: headline CPI moved only +0.25% from Sep to Nov 2025 (unemployment +0.1 pp), 
+# so interpolation error is negligible (1 of 132 months). Rows are kept (not dropped)
+# so lag(..., 12) stays aligned to calendar months.
+ts_missing <- ts_raw |> filter(is.na(value))
+
+# result:
+# A tibble: 6 × 7
+# series_id      metric                   year month date       value footnotes                                                
+# <chr>          <chr>                   <dbl> <dbl> <date>     <dbl> <chr>                                                    
+#   1 CUSR0000SA0    CPI_All_Items            2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
+# 2 CUSR0000SA0L1E CPI_Core_Ex_Food_Energy  2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
+# 3 CUSR0000SA0E   CPI_Energy               2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
+# 4 CUSR0000SAF1   CPI_Food                 2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
+# 5 CUSR0000SAH1   CPI_Shelter              2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations 
+# 6 LNS14000000    Unemployment_Rate_Pct    2025    10 2025-10-01    NA Data unavailable due to the 2025 lapse in appropriations.
+
+ts_wide <- ts_raw |>
+  select(date, metric, value) |>
+  pivot_wider(names_from = metric, values_from = value) |>
+  rename(wage = Avg_Hourly_Earnings_Private, cpi = CPI_All_Items) |>
+  arrange(date)
+
+gap_cols <- c("cpi", "CPI_Core_Ex_Food_Energy", "CPI_Energy",
+              "CPI_Food", "CPI_Shelter", "Unemployment_Rate_Pct")
+
+ts_wide <- ts_wide |>
+  mutate(
+    imputed = if_any(all_of(gap_cols), is.na),                  # flag interpolated month
+    across(all_of(gap_cols),
+           ~ if_else(is.na(.x), (lag(.x) + lead(.x)) / 2, .x))  # NA -> mean of prev & next month
+  )
+
+cpi_base <- ts_wide$cpi[ts_wide$date == as.Date("2025-12-01")]  # deflate to Dec 2025 dollars
+
+ts_wide <- ts_wide |>
+  mutate(
+    era = case_when(
+      year(date) <= 2019 ~ "2015-2019",
+      year(date) == 2020 ~ "2020",
+      year(date) <= 2023 ~ "2021-2023",
+      TRUE               ~ "2024-2025"
+    ),
+    real_wage = wage * cpi_base / cpi,                      # Dec 2025 dollars
+    real_yoy  = 100 * (real_wage / lag(real_wage, 12) - 1)  # % vs. same month last year
+  )
+
+print(ts_wide |> filter(year(date) == 2025))
 
 # --- END STEP 1b -------------------------------------------------------------
 
