@@ -275,6 +275,13 @@ qcew_audit <- tibble(
 
 # code for QCEW cleaning: Leading Zeroes & Non-County Rows/Territories; put under QCEW cleaning comment 
 # (A: QCEW cleaning goes here)
+qcew_size <- qcew_clean |> filter(annual_avg_emplvl >= 50) #reduces noise from small county-industries
+
+qcew_audit <- qcew_audit |> mutate(Result = if_else(
+  `Audit Check` == "QCEW small-county outliers", 
+  paste0(nrow(qcew_clean) - nrow(qcew_size), " rows below 50 employees excluded for Q3."),
+  Result
+))
 # --- END STEP 1b -------------------------------------------------------------
 
 # TODO: Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
