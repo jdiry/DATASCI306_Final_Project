@@ -726,6 +726,12 @@ ui <- dashboardPage(
             status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_6", height = 340),
             p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 6.", style = "margin-top: 8px; color: #4a5568;")
+          ), 
+          box(
+            title = "Chart 7: TODO (e.g., Choropleth Map, Treemap, or Beeswarm Plot)",
+            status = "primary", solidHeader = TRUE, width = 12,
+            plotOutput("chart_7", height = 340),
+            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 6.", style = "margin-top: 8px; color: #4a5568;")
           )
         )
       ),
@@ -882,31 +888,84 @@ server <- function(input, output, session) {
   # TODO: Create a reactive() that filters your cleaned dataset using input$selected_industry / input$min_emp
   # filtered_data <- reactive({ ... })
   
+  # Counties for the selected industry, respecting the sidebar slider
+  county_sel <- reactive({
+    qcew_clean |>
+      filter(industry_clean == input$selected_industry,
+             annual_avg_emplvl >= input$min_emp)
+  })
+  
+  # Colorblind-safe (Okabe-Ito) palette for regions
+  region_cols <- c(Northeast = "#0072B2", Midwest = "#009E73",
+                   South = "#D55E00", West = "#E69F00")
+  
   output$kpi_total_emp <- renderValueBox({
-    # TODO: Compute a dynamic summary KPI from your reactive filtered dataset
-    valueBox("TODO", "Active Selection KPI 1", color = "light-blue", width = NULL)
+    df <- county_sel()
+    req(nrow(df) > 0)
+    valueBox(comma(sum(df$annual_avg_emplvl)),
+             paste0("Jobs in ", input$selected_industry, " (", comma(nrow(df)), " counties)"),
+             color = "light-blue", width = NULL)
   })
+  
   output$kpi_weighted_avg <- renderValueBox({
-    # TODO (Task 3): Compute your weighted average here (e.g., employment-weighted wage or workplace size)
-    valueBox("TODO", "Weighted Average (Task 3)", color = "teal", width = NULL)
+    df <- county_sel()
+    req(nrow(df) > 0)
+    valueBox(dollar(weighted.mean(df$annual_avg_wkly_wage, df$annual_avg_emplvl)),
+             "Weekly wage: employment-weighted mean (typical worker)",
+             color = "teal", width = NULL)
   })
+  
   output$kpi_unweighted_med <- renderValueBox({
-    # TODO (Task 3): Compute your unweighted geographic median here
-    valueBox("TODO", "Unweighted Median (Task 3)", color = "purple", width = NULL)
+    df <- county_sel()
+    req(nrow(df) > 0)
+    valueBox(dollar(median(df$annual_avg_wkly_wage)),
+             "Weekly wage: unweighted median (typical county)",
+             color = "purple", width = NULL)
   })
   
   output$task3_table <- renderTable({
-    # TODO (Task 3): Group by industry/category and compute unweighted median, weighted average, and % gap
-    tibble(
-      Group = "TODO: Group by industry or category",
-      `Unweighted Median` = "TODO",
-      `Weighted Average`  = "TODO",
-      `Gap (%)`           = "TODO"
-    )
+    qcew_clean |>
+      filter(annual_avg_emplvl >= input$min_emp) |>
+      group_by(industry_clean) |>
+      summarise(med = median(annual_avg_wkly_wage),
+                wavg = weighted.mean(annual_avg_wkly_wage, annual_avg_emplvl),
+                .groups = "drop") |>
+      mutate(gap = 100 * (wavg / med - 1)) |>
+      arrange(desc(gap)) |>
+      transmute(Industry             = industry_clean,
+                `Unweighted Median`  = dollar(med),
+                `Weighted Average`   = dollar(wavg),
+                `Gap (%)`            = paste0(round(gap, 1), "%"))
   }, striped = TRUE, width = "100%")
   
   # TODO: Replace each placeholder_plot(...) below with your real ggplot2 charts!
-  output$chart_1 <- renderPlot({ placeholder_plot("TODO: Add Chart 1 (e.g., Violin + Boxplot + Weighted Mean)") }, res = 96)
+  output$chart_1 <- renderPlot({
+    df <- county_sel()
+    req(nrow(df) > 0)
+    
+    stats <- tibble(
+      stat  = c("Unweighted median\n(typical county)", "Employment-weighted mean\n(typical worker)"),
+      value = c(median(df$annual_avg_wkly_wage),
+                weighted.mean(df$annual_avg_wkly_wage, df$annual_avg_emplvl))
+    )
+    
+    ggplot(df, aes(x = "All U.S. counties", y = annual_avg_wkly_wage)) +
+      geom_violin(fill = "#0072B2", alpha = 0.25, color = NA) +
+      geom_boxplot(width = 0.15, outlier.alpha = 0.3, fill = "white") +
+      geom_point(data = stats, aes(y = value, shape = stat, fill = stat),
+                 size = 4.5, color = "black", position = position_nudge(x = 0.3)) +
+      geom_text(data = stats, aes(x = "All U.S. counties", y = value, label = dollar(value)),
+                inherit.aes = FALSE, hjust = 0, nudge_x = 0.36, size = 3.6) +
+      scale_y_log10(labels = dollar) +
+      scale_shape_manual(values = c(21, 23), name = NULL) +
+      scale_fill_manual(values = c("#E69F00", "#D55E00"), name = NULL) +
+      labs(title = paste("County weekly wages:", input$selected_industry),
+           subtitle = "Each county is one observation; markers compare the typical county with the typical worker",
+           x = NULL, y = "Average weekly wage (log scale)",
+           caption = "Source: BLS QCEW, 2024") +
+      theme_bls() +
+      theme(axis.text.x = element_blank())
+  })
   # output$chart_2 <- renderPlot({ placeholder_plot("TODO: Add Chart 2 (e.g., Indexed Line or Histogram + Density)") }, res = 96)
   # ---- Chart 2 (Q1): Index = 100 lines for nominal wage, CPI, real wage --------
   index_data <- reactive({
@@ -967,9 +1026,107 @@ server <- function(input, output, session) {
       theme(panel.grid = element_blank(),
             legend.position = "right")
   }, res = 96)
-  output$chart_4 <- renderPlot({ placeholder_plot("TODO: Add Chart 4 (e.g., Dumbbell Range or Horizontal Bar Chart)") }, res = 96)
-  output$chart_5 <- renderPlot({ placeholder_plot("TODO: Add Chart 5 (e.g., Scatter / Bubble Plot or State Density)") }, res = 96)
-  output$chart_6 <- renderPlot({ placeholder_plot("TODO: Add Chart 6 (e.g., Choropleth Map, Treemap, or Beeswarm Plot)") }, res = 96)
+  # ---- Chart 4 (Q2): wage distribution by region, selected industry ----------
+  output$chart_4 <- renderPlot({
+    df <- county_sel()
+    req(nrow(df) > 0)
+    
+    wmeans <- df |>
+      group_by(region) |>
+      summarise(w_mean = weighted.mean(annual_avg_wkly_wage, annual_avg_emplvl),
+                .groups = "drop")
+    
+    ggplot(df, aes(x = reorder(region, annual_avg_wkly_wage, median),
+                   y = annual_avg_wkly_wage, fill = region)) +
+      geom_violin(alpha = 0.35, color = NA) +
+      geom_boxplot(width = 0.18, outlier.shape = NA, alpha = 0.8) +
+      geom_point(data = wmeans, aes(x = region, y = w_mean),
+                 inherit.aes = FALSE, shape = 23, size = 3.5,
+                 fill = "white", color = "black") +
+      scale_y_log10(labels = dollar) +
+      scale_fill_manual(values = region_cols, guide = "none") +
+      labs(title = paste("Weekly wages by region:", input$selected_industry),
+           subtitle = "Each county is one observation; diamond = employment-weighted mean",
+           x = NULL, y = "Average weekly wage (log scale)",
+           caption = "Source: BLS QCEW, 2024") +
+      theme_bls()
+  }, res = 96)
+  
+  # ---- Chart 5 (Q2): does the regional gap depend on industry? ---------------
+  output$chart_5 <- renderPlot({
+    natl <- qcew_size |>
+      group_by(industry_clean) |>
+      summarise(natl_wage = weighted.mean(annual_avg_wkly_wage, annual_avg_emplvl),
+                .groups = "drop")
+    
+    heat <- qcew_size |>
+      group_by(industry_clean, region) |>
+      summarise(w_wage = weighted.mean(annual_avg_wkly_wage, annual_avg_emplvl),
+                .groups = "drop") |>
+      left_join(natl, by = "industry_clean") |>
+      mutate(pct_diff = 100 * (w_wage / natl_wage - 1),
+             industry_clean = str_wrap(industry_clean, 28))
+    
+    ggplot(heat, aes(x = region, y = reorder(industry_clean, natl_wage), fill = pct_diff)) +
+      geom_tile(color = "white", linewidth = 0.8) +
+      geom_text(aes(label = dollar(w_wage)), size = 3) +
+      scale_fill_gradient2(low = "#B35806", mid = "white", high = "#2166AC",
+                           midpoint = 0, name = "% vs. national",
+                           labels = function(x) paste0(x, "%")) +
+      labs(title = "Regional wage gap varies by industry",
+           subtitle = "Cell = employment-weighted weekly wage; color = % above/below national for that industry",
+           x = NULL, y = NULL, caption = "Source: BLS QCEW, 2024") +
+      theme_bls() +
+      theme(panel.grid = element_blank(), legend.position = "right")
+  }, res = 96)
+  
+  # ---- Chart 6 (Q3): workplace size vs. wage, fit within each region ---------
+  output$chart_6 <- renderPlot({
+    df <- county_sel()
+    req(nrow(df) > 0)
+    
+    ggplot(df, aes(x = workers_per_estab, y = annual_avg_wkly_wage, color = region)) +
+      geom_point(alpha = 0.35, size = 1.4) +
+      geom_smooth(method = "lm", se = TRUE, linewidth = 1.1, alpha = 0.15) +
+      scale_x_log10() +
+      scale_y_log10(labels = dollar) +
+      scale_color_manual(values = region_cols, name = NULL) +
+      labs(title = paste("Do larger workplaces pay more?", input$selected_industry),
+           subtitle = "One line per region (fit on log-log scale)",
+           x = "Workers per establishment (log scale)",
+           y = "Average weekly wage (log scale)",
+           caption = "Source: BLS QCEW, 2024") +
+      theme_bls()
+  }, res = 96)
+  
+  # ---- Chart 7 (Q3): size quartiles, controlling for industry and region -----
+  output$chart_7 <- renderPlot({
+    q_df <- qcew_size |>
+      group_by(industry_clean, region) |>
+      filter(n() >= 8) |>
+      mutate(size_q   = ntile(workers_per_estab, 4),
+             rel_wage = annual_avg_wkly_wage / median(annual_avg_wkly_wage)) |>
+      ungroup() |>
+      mutate(size_q = factor(size_q, levels = 1:4,
+                             labels = c("Smallest\n25%", "2nd", "3rd", "Largest\n25%")))
+    
+    q_sum <- q_df |>
+      group_by(region, size_q) |>
+      summarise(mean_rel = mean(rel_wage), .groups = "drop")
+    
+    ggplot(q_sum, aes(x = size_q, y = mean_rel, color = region, group = region)) +
+      geom_hline(yintercept = 1, linetype = "dashed", color = "#718096") +
+      geom_line(linewidth = 1.1) +
+      geom_point(size = 3) +
+      scale_y_continuous(labels = function(x) paste0(round(100 * (x - 1)), "%")) +
+      scale_color_manual(values = region_cols, name = NULL) +
+      labs(title = "Wage premium by workplace-size quartile",
+           subtitle = "Size quartiles and wages are both compared within the same industry and region",
+           x = "Workers per establishment (quartile within industry x region)",
+           y = "Wage vs. industry-region median",
+           caption = "Source: BLS QCEW, 2024 (counties with 50+ employees in the industry)") +
+      theme_bls()
+  }, res = 96)
   
   # --- TAB 3A OUTPUT: STATISTICAL HYPOTHESIS TEST (Task 5A) ------------------
   output$hypothesis_test_table <- renderTable({
