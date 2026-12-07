@@ -284,6 +284,22 @@ qcew_audit <- qcew_audit |> mutate(Result = if_else(
   Result
 ))
 
+# ---- Task 3 verification: BLS published national total (US000) ----------------
+# fetch_bls_data.R drops US000, so BLS's published 2024 figure is entered here (no API call).
+# Source: https://www.bls.gov/cew/publications/employment-and-wages-annual-averages/2024/chart-data.htm
+#   Nation, Total Covered, all industries: employment 154,990,441; total wages $11,714,940,541,109
+bls_us000_emp  <- 154990441
+bls_us000_wkly <- 11714940541109 / bls_us000_emp / 52                    # about $1,454 / week
+
+# Same metric rebuilt from our county rows (all-industry total rows, before step 3 drops them)
+qcew_total_rows <- qcew_step2 |> filter(str_detect(industry_label, "^Total"))
+our_us_emp  <- sum(qcew_total_rows$annual_avg_emplvl)
+our_us_wkly <- sum(qcew_total_rows$total_annual_wages) / (52 * our_us_emp)
+
+us000_check <- sprintf(
+  "BLS US000 check (all industries, 2024): our county-summed weighted wage is %s/week vs. BLS's published %s/week (%+.1f%%), covering %.1f%% of national jobs. The small gap comes from counties BLS suppresses for confidentiality, unknown-county (999) rows, and territories, which are in US000 but not in our county file.",
+  dollar(our_us_wkly, accuracy = 1), dollar(bls_us000_wkly, accuracy = 1),
+  100 * (our_us_wkly / bls_us000_wkly - 1), 100 * our_us_emp / bls_us000_emp)
 
 # --- END STEP 1b -------------------------------------------------------------
 
@@ -671,7 +687,13 @@ ui <- dashboardPage(
             title = "Chart 1 (Task 3): Typical County vs. Typical Worker (National)",
             status = "primary", solidHeader = TRUE, width = 7,
             plotOutput("chart_1", height = 340),
-            p(tags$b("Insight: "), "The typical healthcare county pays about $1,039 a week, but the typical healthcare worker earns about $1,250, roughly 20% more. Most workers are concentrated in high-wage counties, so the county median understates what workers actually earn. Our weighted mean is close to BLS's national US000 figure, which confirms the weighting is correct.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "),
+              "In every industry the typical worker earns more than the typical county, because a few large, high-paying counties hold most of the jobs. ",
+              "The gap is modest in Healthcare (about $1,039 vs. $1,250, +20%) and Retail (+24%), but huge in Information Tech & Media: ",
+              "the median county pays about $1,343/week while the typical worker earns about $3,412 (+154%), showing that tech jobs are concentrated in a few metro counties.",
+              style = "margin-top: 8px; color: #4a5568;"),
+            p(tags$b("Verification: "), textOutput("us000_note", inline = TRUE),
+              style = "margin-top: 4px; color: #4a5568; font-size: 13px;")
           ),
           box(
             title = "Task 3 Summary Table (Typical County vs. Typical Worker)",
@@ -950,6 +972,7 @@ server <- function(input, output, session) {
   }, striped = TRUE, width = "100%")
   
   # TODO: Replace each placeholder_plot(...) below with your real ggplot2 charts!
+  output$us000_note <- renderText(us000_check)
   output$chart_1 <- renderPlot({
     df <- county_sel()
     req(nrow(df) > 0)
@@ -1148,8 +1171,8 @@ server <- function(input, output, session) {
     wx <- tidy(q1_growth_wilcox)
     
     tibble(
-      Test = c("Q1a: Welch two-sample t-test (real wage growth, YoY %)",
-               "Q1b: Welch two-sample t-test (real hourly pay, Dec 2025 $)"),
+      Test = c("Q1a: two-sample t-test (real wage growth, YoY %)",
+               "Q1b: two-sample t-test (real hourly pay, Dec 2025 $)"),
       `H0 vs. H1` = c(
         "H0: average real-wage growth was the same before (2016–19) and after (2021–25) COVID. H1: it was different.",
         "H0: average real hourly pay was the same before (2015–19) and after (2021–25) COVID. H1: it was different."),
