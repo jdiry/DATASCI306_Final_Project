@@ -782,8 +782,8 @@ ui <- dashboardPage(
             status = "warning", solidHeader = TRUE, width = 12,
             p("We test whether COVID-19 changed U.S. real wages by comparing months before (2015–2019) and after (2021–2025) ",
               "the pandemic with Welch two-sample t-tests; 2020 is excluded as the shock year. Caveat: monthly values are ",
-              "autocorrelated (and YoY windows overlap), so these p-values are somewhat optimistic; a Wilcoxon rank-sum test ",
-              "is reported as a robustness check."),
+              "autocorrelated (and YoY windows overlap), so these p-values are optimistic. A Wilcoxon rank-sum test checks that ",
+              "the result does not depend on normality, but it also assumes independence, so both p-values are approximate."),
             tableOutput("hypothesis_test_table")
           )
         ),
@@ -1185,10 +1185,10 @@ server <- function(input, output, session) {
                 l$statistic, l$parameter, fmt_p(l$p.value), -l$conf.high, -l$conf.low)),
       `Decision (α = 0.05)` = c(decide(g$p.value), decide(l$p.value)),
       `Plain-English Conclusion` = c(
-        sprintf("Before COVID, real pay grew about %.2f%% a year; in 2021–2025 it averaged %+.2f%%, roughly %.1f percentage points slower each year. A gap this large is very unlikely to be random chance: post-COVID inflation measurably slowed real wage growth.",
-                g$estimate1, g$estimate2, g$estimate1 - g$estimate2),
-        sprintf("After adjusting for inflation, average hourly pay was $%.2f higher in 2021–2025 than in 2015–2019 ($%.2f vs. $%.2f). So the level of real pay is higher (partly a holdover of the 2020 jump) even though its growth slowed.",
-                l$estimate2 - l$estimate1, l$estimate2, l$estimate1))
+        sprintf("Before COVID, real pay grew about %.2f%% a year; in 2021–2025 it averaged %+.2f%%, roughly %.1f percentage points slower each year. A gap this large is very unlikely to be random chance (p %s): post-COVID inflation measurably slowed real wage growth.",
+                g$estimate1, g$estimate2, g$estimate1 - g$estimate2, fmt_p(g$p.value)),
+        sprintf("After adjusting for inflation, average hourly pay was $%.2f higher in 2021–2025 than in 2015–2019 ($%.2f vs. $%.2f, p %s). So the level of real pay is higher (partly a holdover of the 2020 jump) even though its growth slowed.",
+                l$estimate2 - l$estimate1, l$estimate2, l$estimate1, fmt_p(l$p.value)))
     )
   }, striped = TRUE, width = "100%")
   
