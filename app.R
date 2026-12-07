@@ -668,7 +668,7 @@ ui <- dashboardPage(
         # Chart 1 + Task 3 Summary Table
         fluidRow(
           box(
-            title = "Chart 1 (Task 3 - Weighted vs. Unweighted): e.g., Violin + Boxplot + Weighted Mean",
+            title = "Chart 1 (Task 3): Typical County vs. Typical Worker (National)",
             status = "primary", solidHeader = TRUE, width = 7,
             plotOutput("chart_1", height = 340),
             p(tags$b("Insight: "), "The typical healthcare county pays about $1,039 a week, but the typical healthcare worker earns about $1,250, roughly 20% more. Most workers are concentrated in high-wage counties, so the county median understates what workers actually earn. Our weighted mean is close to BLS's national US000 figure, which confirms the weighting is correct.", style = "margin-top: 8px; color: #4a5568;")
@@ -709,32 +709,40 @@ ui <- dashboardPage(
         # Charts 4 & 5
         fluidRow(
           box(
-            title = "Chart 4: TODO (e.g., Dumbbell Range Plot or Horizontal Bar Chart)",
+            title = "Chart 4 (Q2 Place): County Weekly Wages by Region",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("chart_4", height = 330),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 4.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "),
+              "In Healthcare & Social Assistance, the Northeast has the highest typical county wage (about $1,100 a week) and the Midwest and South the lowest (about $1,000), with the West in between. That gap of roughly $100 a week is small next to the spread within each region, where counties range from about $550 to over $1,800, so the regional boxes overlap heavily. In every region the employment-weighted mean (white diamond, about $1,150 to $1,170) sits above the median, because most workers live in higher-paying counties.",
+              style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
-            title = "Chart 5: TODO (e.g., Scatter / Bubble Plot or State Density)",
+            title = "Chart 5 (Q2 Place): Regional Wage Gap by Industry",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("chart_5", height = 330),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 5.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "),
+              "The size of the regional gap depends heavily on the industry. In Information Tech & Media, weighted weekly wages run from about $2,050 in the Midwest to about $4,870 in the West, a gap of more than 2x. In Retail Trade the gap is much smaller (about $730 to $885, roughly 20%), and in Healthcare & Social Assistance regions are nearly identical (about $1,227 to $1,271, under 4%). The West pays above the national level and the Midwest below it in all three industries, so the ranking of regions is fairly stable even though the size of the gap is not.",
+              style = "margin-top: 8px; color: #4a5568;")
           )
         ),
         
         # Chart 6
         fluidRow(
           box(
-            title = "Chart 6: TODO (e.g., Choropleth Map, Treemap, or Beeswarm Plot)",
+            title = "Chart 6 (Q3 Business Size): Workplace Size vs. Weekly Wage",
             status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_6", height = 340),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 6.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "),
+              "Within every region, counties with larger workplaces (more workers per establishment) tend to pay higher weekly wages, since all four fitted lines slope upward. The slope is steepest in the Midwest, where wages rise from about $650 at the smallest workplaces to about $1,150 at the largest, and flatter in the West and Northeast. The points are widely scattered around each line, so workplace size explains only part of the variation in wages. This is an association, not proof that bigger employers cause higher pay.",
+              style = "margin-top: 8px; color: #4a5568;")
           ), 
           box(
-            title = "Chart 7: TODO (e.g., Choropleth Map, Treemap, or Beeswarm Plot)",
+            title = "Chart 7 (Q3 Business Size): Wage by Size Quartile, Within Region & Industry",
             status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_7", height = 340),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 6.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "),
+              "After comparing each county only with others in the same industry and region, the wage premium for workplace size appears almost entirely in the largest quartile. The smallest three quartiles are all within about 5% of the median. Counties in the largest 25% earn about 13% to 27% more, with the biggest premium in the West (about +27%), then the Northeast (about +18%), the Midwest (about +15%) and the South (about +13%). So larger workplaces pay more even within the same industry and region, but the premium shows up only at the top end of the size range.",
+              style = "margin-top: 8px; color: #4a5568;")
           )
         )
       ),
