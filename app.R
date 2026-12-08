@@ -1203,14 +1203,14 @@ server <- function(input, output, session) {
   #   my_lm_tidy   <- broom::tidy(my_lm)
   #   my_lm_aug    <- broom::augment(my_lm, data = your_clean_df)
   # --- YOUR CODE HERE (STEP 7: Fit lm() Model) --------------------------------
-  qcew_model <- qcew_model_data <- qcew_industry_clean %>% 
+  qcew_model <- qcew_model_data <- qcew_clean %>% 
     filter(!is.na(annual_avg_wkly_wage), annual_avg_wkly_wage > 0, !is.na(workers_per_estab), workers_per_estab > 0,
-      !is.na(annual_avg_estabs), annual_avg_estabs > 0, !is.na(region), !is.na(industry_display)) %>% 
-    mutate(region = factor(region), industry_display = factor(industry_display))
+      !is.na(annual_avg_estabs), annual_avg_estabs > 0, !is.na(region), !is.na(industry_clean)) %>% 
+    mutate(region = factor(region), industry_clean = factor(industry_clean))
   
   
   
-  my_lm <- lm(log(annual_avg_wkly_wage) ~ log(workers_per_estab) + region + industry_display, data = qcew_model)
+  my_lm <- lm(log(annual_avg_wkly_wage) ~ log(workers_per_estab) + region + industry_clean, data = qcew_model)
   
   my_lm_glance <- broom::glance(my_lm)
   
@@ -1219,7 +1219,7 @@ server <- function(input, output, session) {
       term == "(Intercept)" ~ "Baseline for the reference region and industry",
       term == "log(workers_per_estab)" ~ "Approximate percentage change in wages for a 1% increase in workers per establishment",
       startsWith(term, "region") ~ "Difference compared with the reference region",
-      startsWith(term, "industry_display") ~ "Difference compared with the reference industry",
+      startsWith(term, "industry_clean") ~ "Difference compared with the reference industry",
       TRUE ~ "Model coefficient"
     ))
   
@@ -1230,7 +1230,7 @@ server <- function(input, output, session) {
   pred_ci <- reactive({
     user_row <- tibble(
       workers_per_estab = input$pred_wpe,
-      industry_display = factor(input$pred_industry, levels = levels(qcew_model$industry_display)),
+      industry_clean = factor(input$pred_industry, levels = levels(qcew_model$industry_clean)),
       region = factor(input$pred_region, levels = levels(qcew_model$region))
     )
     prediction <- predict(my_lm, newdata = user_row, interval = "confidence")
@@ -1256,7 +1256,7 @@ server <- function(input, output, session) {
     
     benchmark <- median(qcew_model$annual_avg_wkly_wage[
       qcew_model$region == input$pred_region &
-        qcew_model$industry_display == input$pred_industry
+        qcew_model$industry_clean == input$pred_industry
     ], na.rm = TRUE)
 
     tibble(Metric = c("Predicted Wage", "95% Confidence Interval", "Benchmark Comparison"),
@@ -1277,7 +1277,7 @@ server <- function(input, output, session) {
     
     qcew_model %>%
       filter(region == input$pred_region,
-             industry_display == input$pred_industry) %>%
+             industry_clean == input$pred_industry) %>%
       ggplot(aes(x = annual_avg_wkly_wage)) +
       geom_histogram(bins = 30, fill = "steelblue", color = "white") +
       geom_vline(xintercept = prediction[1, "fit"], color = "red", linetype = "dashed") +
