@@ -739,11 +739,11 @@ ui <- dashboardPage(
               style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
-            title = "Chart 5 (Q2 Place): Regional Wage Gap by Industry",
+            title = "Chart 5 (Q2 Place): Regional Wage Range by Industry",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("chart_5", height = 330),
             p(tags$b("Insight: "),
-              "The size of the regional gap depends heavily on the industry. In Information Tech & Media, weighted weekly wages run from about $2,050 in the Midwest to about $4,870 in the West, a gap of more than 2x. In Retail Trade the gap is much smaller (about $730 to $885, roughly 20%), and in Healthcare & Social Assistance regions are nearly identical (about $1,227 to $1,271, under 4%). The West pays above the national level and the Midwest below it in all three industries, so the ranking of regions is fairly stable even though the size of the gap is not.",
+              "The length of each bar is the regional gap, and it depends heavily on the industry. In Information Tech & Media, weighted weekly wages run from about $2,050 in the Midwest to about $4,870 in the West, a gap of more than 2x. In Retail Trade the bar is much shorter (about $730 to $885, roughly 20%), and in Healthcare & Social Assistance the four regions nearly overlap (about $1,227 to $1,271, under 4%). The West sits at or near the top and the Midwest at or near the bottom in all three industries, so the ranking of regions is fairly stable even though the size of the gap is not.",
               style = "margin-top: 8px; color: #4a5568;")
           )
         ),
@@ -759,11 +759,11 @@ ui <- dashboardPage(
               style = "margin-top: 8px; color: #4a5568;")
           ), 
           box(
-            title = "Chart 7 (Q3 Business Size): Wage by Size Quartile, Within Region & Industry",
+            title = "Chart 7 (Q3 Business Size): Wage Premium by Size Quartile, Within Region & Industry",
             status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_7", height = 340),
             p(tags$b("Insight: "),
-              "After comparing each county only with others in the same industry and region, the wage premium for workplace size appears almost entirely in the largest quartile. The smallest three quartiles are all within about 5% of the median. Counties in the largest 25% earn about 13% to 27% more, with the biggest premium in the West (about +27%), then the Northeast (about +18%), the Midwest (about +15%) and the South (about +13%). So larger workplaces pay more even within the same industry and region, but the premium shows up only at the top end of the size range.",
+              "After comparing each county only with others in the same industry and region, the bars for the smallest three size quartiles stay within about 5% of the median, while the tallest bar in every region is the largest 25% of workplaces. That top quartile earns about 13% to 27% more, with the biggest premium in the West (about +27%), then the Northeast (about +18%), the Midwest (about +15%) and the South (about +13%). So larger workplaces pay more even within the same industry and region, but the premium shows up only at the top end of the size range.",
               style = "margin-top: 8px; color: #4a5568;")
           )
         )
@@ -1086,32 +1086,39 @@ server <- function(input, output, session) {
   
   # ---- Chart 5 (Q2): does the regional gap depend on industry? ---------------
   output$chart_5 <- renderPlot({
-    natl <- qcew_size |>
-      group_by(industry_clean) |>
-      summarise(natl_wage = weighted.mean(annual_avg_wkly_wage, annual_avg_emplvl),
-                .groups = "drop")
-    
-    heat <- qcew_size |>
+    d <- qcew_size |>
       group_by(industry_clean, region) |>
       summarise(w_wage = weighted.mean(annual_avg_wkly_wage, annual_avg_emplvl),
                 .groups = "drop") |>
-      left_join(natl, by = "industry_clean") |>
-      mutate(pct_diff = 100 * (w_wage / natl_wage - 1),
-             industry_clean = str_wrap(industry_clean, 28))
+      mutate(industry_clean = str_wrap(industry_clean, 28))
     
-    ggplot(heat, aes(x = region, y = reorder(industry_clean, natl_wage), fill = pct_diff)) +
-      geom_tile(color = "white", linewidth = 0.8) +
-      geom_text(aes(label = dollar(w_wage)), size = 3) +
-      scale_fill_gradient2(low = "#B35806", mid = "white", high = "#2166AC",
-                           midpoint = 0, name = "% vs. national",
-                           labels = function(x) paste0(x, "%")) +
+    rng <- d |>
+      group_by(industry_clean) |>
+      summarise(lo = min(w_wage), hi = max(w_wage), .groups = "drop") |>
+      mutate(gap_pct = 100 * (hi / lo - 1))
+    
+    lvls <- rng |> arrange(hi) |> pull(industry_clean)
+    d   <- d   |> mutate(industry_clean = factor(industry_clean, levels = lvls))
+    rng <- rng |> mutate(industry_clean = factor(industry_clean, levels = lvls))
+    
+    ggplot() +
+      geom_segment(data = rng,
+                   aes(x = lo, xend = hi, y = industry_clean, yend = industry_clean),
+                   color = "grey60", linewidth = 1.6) +
+      geom_point(data = d,
+                 aes(x = w_wage, y = industry_clean, color = region),
+                 size = 4.5) +
+      geom_text(data = rng,
+                aes(x = hi, y = industry_clean, label = paste0(round(gap_pct), "% gap")),
+                hjust = -0.25, size = 3.6, color = "#4a5568") +
+      scale_x_log10(labels = dollar, expand = expansion(mult = c(0.05, 0.25))) +
+      scale_color_manual(values = region_cols, name = NULL) +
       labs(title = "Regional wage gap varies by industry",
-           subtitle = "Cell = employment-weighted weekly wage; color = % above/below national for that industry",
-           x = NULL, y = NULL, caption = "Source: BLS QCEW, 2024") +
-      theme_bls() +
-      theme(panel.grid = element_blank(), legend.position = "right")
+           subtitle = "Each dot = one region's employment-weighted weekly wage; bar = lowest to highest region",
+           x = "Weighted average weekly wage (log scale)", y = NULL,
+           caption = "Source: BLS QCEW, 2024") +
+      theme_bls()
   }, res = 96)
-  
   # ---- Chart 6 (Q3): workplace size vs. wage, fit within each region ---------
   output$chart_6 <- renderPlot({
     df <- county_sel()
@@ -1140,22 +1147,24 @@ server <- function(input, output, session) {
              rel_wage = annual_avg_wkly_wage / median(annual_avg_wkly_wage)) |>
       ungroup() |>
       mutate(size_q = factor(size_q, levels = 1:4,
-                             labels = c("Smallest\n25%", "2nd", "3rd", "Largest\n25%")))
+                             labels = c("Smallest 25%", "2nd", "3rd", "Largest 25%")))
     
     q_sum <- q_df |>
       group_by(region, size_q) |>
-      summarise(mean_rel = mean(rel_wage), .groups = "drop")
+      summarise(premium = 100 * (mean(rel_wage) - 1), .groups = "drop")
     
-    ggplot(q_sum, aes(x = size_q, y = mean_rel, color = region, group = region)) +
-      geom_hline(yintercept = 1, linetype = "dashed", color = "#718096") +
-      geom_line(linewidth = 1.1) +
-      geom_point(size = 3) +
-      scale_y_continuous(labels = function(x) paste0(round(100 * (x - 1)), "%")) +
-      scale_color_manual(values = region_cols, name = NULL) +
+    ggplot(q_sum, aes(x = region, y = premium, fill = size_q)) +
+      geom_col(position = position_dodge(width = 0.8), width = 0.75) +
+      geom_hline(yintercept = 0, color = "#4a5568") +
+      geom_text(data = filter(q_sum, size_q == "Largest 25%"),
+                aes(label = paste0(round(premium), "%")),
+                position = position_dodge(width = 0.8), vjust = -0.5, size = 3.6) +
+      scale_fill_brewer(palette = "Blues", name = "Workplace size quartile") +
+      scale_y_continuous(labels = function(x) paste0(x, "%"),
+                         expand = expansion(mult = c(0.08, 0.12))) +
       labs(title = "Wage premium by workplace-size quartile",
            subtitle = "Size quartiles and wages are both compared within the same industry and region",
-           x = "Workers per establishment (quartile within industry x region)",
-           y = "Wage vs. industry-region median",
+           x = NULL, y = "Wage vs. industry-region median",
            caption = "Source: BLS QCEW, 2024 (counties with 50+ employees in the industry)") +
       theme_bls()
   }, res = 96)
