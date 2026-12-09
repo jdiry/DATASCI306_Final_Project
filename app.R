@@ -735,7 +735,7 @@ ui <- dashboardPage(
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("chart_4", height = 330),
             p(tags$b("Insight: "),
-              "In Healthcare & Social Assistance, the Northeast has the highest typical county wage (about $1,100 a week) and the Midwest and South the lowest (about $1,000), with the West in between. That gap of roughly $100 a week is small next to the spread within each region, where counties range from about $550 to over $1,800, so the regional boxes overlap heavily. In every region the employment-weighted mean (white diamond, about $1,150 to $1,170) sits above the median, because most workers live in higher-paying counties.",
+              "(Default view: Healthcare Social Assistance; change the sector filter to compare.) In Healthcare & Social Assistance, the Northeast has the highest typical county wage (about $1,100 a week) and the Midwest and South the lowest (about $1,000), with the West in between. That gap of roughly $100 a week is small next to the spread within each region, where counties range from about $550 to over $1,800, so the regional boxes overlap heavily. In every region the employment-weighted mean (white diamond, about $1,150 to $1,170) sits above the median, because most workers live in higher-paying counties.",
               style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
@@ -755,7 +755,7 @@ ui <- dashboardPage(
             status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_6", height = 340),
             p(tags$b("Insight: "),
-              "Within every region, counties with larger workplaces (more workers per establishment) tend to pay higher weekly wages, since all four fitted lines slope upward. The slope is steepest in the Midwest, where wages rise from about $650 at the smallest workplaces to about $1,150 at the largest, and flatter in the West and Northeast. The points are widely scattered around each line, so workplace size explains only part of the variation in wages. This is an association, not proof that bigger employers cause higher pay.",
+              "(Default view: Healthcare Social Assistance.) Within every region, counties with larger workplaces (more workers per establishment) tend to pay higher weekly wages, since all four fitted lines slope upward. The slope is steepest in the Midwest, where wages rise from about $650 at the smallest workplaces to about $1,150 at the largest, and flatter in the West and Northeast. The points are widely scattered around each line, so workplace size explains only part of the variation in wages. This is an association, not proof that bigger employers cause higher pay.",
               style = "margin-top: 8px; color: #4a5568;")
           ), 
           box(
@@ -793,7 +793,8 @@ ui <- dashboardPage(
           box(
             width = 12, status = "primary",
             h3("Task 5B: Linear Regression Model (lm) & Live Predictor", style = "margin-top: 0; font-weight: 600;"),
-            p("Linear regression is appropriate because weekly wages are continuous numerical values. The model estimates how workers per establishment relates to wages while accounting for differences across regions and industries. The fitted model is: log(annual_avg_wkly_wage) = β0 + β1(workers_per_estab) + region effects + industry effects + error.", style = "color: #4a5568;")
+            p("Target: log(annual_avg_wkly_wage). Predictors: log(workers_per_estab), region, and industry. Linear regression is appropriate because weekly wages are continuous, and the log-log form turns the right-skewed wage and workplace-size values into a roughly linear relationship, so the slope reads as an elasticity. Region and industry are included so the size effect is compared within the same region and industry.", style = "color: #4a5568;"),
+            uiOutput("lm_equation")
           )
         ),
         
@@ -835,13 +836,13 @@ ui <- dashboardPage(
             title = "Linear Trend Plot (geom_smooth(method = 'lm'))",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("lm_trend_plot", height = 330),
-            p(tags$b("Insight: "), "The overall relationship between workers per establishment and log weekly wages appears weakly negative. The points are widely dispersed, suggesting that workers per establishment alone does not explain much of the variation in wages.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "), "Pooling all three industries, the line slopes slightly downward, because Retail has large workplaces but low pay, which drags the pooled trend down. Once the model holds industry and region fixed, the workplace-size slope turns positive (see the coefficient table): within the same industry and region, larger workplaces pay more. This sign flip is an example of Simpson's paradox and is why region and industry are in the model.", style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
             title = "Residual Diagnostic Plot (Residuals vs. Fitted)",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("lm_resid_plot", height = 330),
-            p(tags$b("Diagnostics & Limitations: "), "Residuals are centered around zero but show clustering and uneven spread, suggesting possible nonconstant variance. The model also excludes factors such as year, cost of living, occupation, and education that may influence wages.", style = "margin-top: 8px; color: #4a5568;"))
+            p(tags$b("Diagnostics & Limitations: "), "Linearity: residuals are centered around zero with no curve, so the log-log form fits reasonably. Clusters: the left cloud is Retail (lower predicted wages) and the right cloud is Healthcare and Tech, which is expected because industry is a dummy variable. Spread: the right cloud is wider and has more large positive outliers (high-paying tech counties), so variance is not perfectly constant and standard errors may be a bit optimistic. Limitations: one year (2024) of county averages, so this shows association, not causation; it leaves out cost of living, occupation mix and education; and back-transforming with exp() gives a typical (geometric-mean) wage rather than the exact average.", style = "margin-top: 8px; color: #4a5568;"))
         )
       )
     )
@@ -992,12 +993,12 @@ server <- function(input, output, session) {
       scale_shape_manual(values = c(21, 23), name = NULL) +
       scale_fill_manual(values = c("#E69F00", "#D55E00"), name = NULL) +
       labs(title = paste("County weekly wages:", input$selected_industry),
-           subtitle = "Each county is one observation; markers compare the typical county with the typical worker",
+           subtitle = "Each county is one observation\nmarkers compare the typical county with the typical worker",
            x = NULL, y = "Average weekly wage (log scale)",
-           caption = "Source: BLS QCEW, 2024") +
+           caption = "Source: U.S. Bureau of Labor Statistics (QCEW, 2024)") +
       theme_bls() +
       theme(axis.text.x = element_blank())
-  })
+  }, res = 96)
   # output$chart_2 <- renderPlot({ placeholder_plot("TODO: Add Chart 2 (e.g., Indexed Line or Histogram + Density)") }, res = 96)
   # ---- Chart 2 (Q1): Index = 100 lines for nominal wage, CPI, real wage --------
   index_data <- reactive({
@@ -1030,7 +1031,8 @@ server <- function(input, output, session) {
                              "grey band = 2020 COVID shock\n",
                              "open circle = Oct 2025 (interpolated CPI)"),
            x = NULL, y = "Index (start of window = 100)", color = NULL,
-           caption = "Source: BLS CES & CPI-U. Real pay in Dec 2025 dollars.") +
+           caption = "Source: U.S. Bureau of Labor Statistics (CES & CPI-U). Real pay in Dec 2025 dollars.") +
+      guides(color = guide_legend(nrow = 2)) +
       theme_bls()
   }, res = 96)
   # ---- Chart 3 (Q1): calendar heatmap of real wage YoY % -----------------------
@@ -1053,7 +1055,7 @@ server <- function(input, output, session) {
       labs(title    = "Real wage growth vs. same month a year earlier",
            subtitle = "Blue = real pay up | Red = real pay down\nblack outline = Oct 2025 (interpolated CPI)",
            x = NULL, y = NULL, fill = "Real YoY",
-           caption = "2015 omitted: no 2014 baseline for YoY.") +
+           caption = "Source: U.S. Bureau of Labor Statistics (CES & CPI-U)\n2015 omitted: no 2014 baseline for YoY") +
       theme_bls() +
       theme(panel.grid = element_blank(),
             legend.position = "right")
@@ -1077,10 +1079,10 @@ server <- function(input, output, session) {
                  fill = "white", color = "black") +
       scale_y_log10(labels = dollar) +
       scale_fill_manual(values = region_cols, guide = "none") +
-      labs(title = paste("Weekly wages by region:", input$selected_industry),
-           subtitle = "Each county is one observation; diamond = employment-weighted mean",
+      labs(title = str_wrap(paste("Weekly wages by region:", input$selected_industry), 45),
+           subtitle = "Each county is one observation\ndiamond = employment-weighted mean",
            x = NULL, y = "Average weekly wage (log scale)",
-           caption = "Source: BLS QCEW, 2024") +
+           caption = "Source: U.S. Bureau of Labor Statistics (QCEW, 2024)") +
       theme_bls()
   }, res = 96)
   
@@ -1111,12 +1113,12 @@ server <- function(input, output, session) {
       geom_text(data = rng,
                 aes(x = hi, y = industry_clean, label = paste0(round(gap_pct), "% gap")),
                 hjust = -0.25, size = 3.6, color = "#4a5568") +
-      scale_x_log10(labels = dollar, expand = expansion(mult = c(0.05, 0.25))) +
+      scale_x_log10(labels = dollar, expand = expansion(mult = c(0.05, 0.45))) +
       scale_color_manual(values = region_cols, name = NULL) +
       labs(title = "Regional wage gap varies by industry",
-           subtitle = "Each dot = one region's employment-weighted weekly wage; bar = lowest to highest region",
+           subtitle = "Dot = one region's employment-weighted wage\nbar = lowest to highest region",
            x = "Weighted average weekly wage (log scale)", y = NULL,
-           caption = "Source: BLS QCEW, 2024") +
+           caption = "Source: U.S. Bureau of Labor Statistics (QCEW, 2024)\nCounties with 50+ employees in the industry") +
       theme_bls()
   }, res = 96)
   # ---- Chart 6 (Q3): workplace size vs. wage, fit within each region ---------
@@ -1130,11 +1132,11 @@ server <- function(input, output, session) {
       scale_x_log10() +
       scale_y_log10(labels = dollar) +
       scale_color_manual(values = region_cols, name = NULL) +
-      labs(title = paste("Do larger workplaces pay more?", input$selected_industry),
+      labs(title = paste0("Do larger workplaces pay more?\n", input$selected_industry),
            subtitle = "One line per region (fit on log-log scale)",
            x = "Workers per establishment (log scale)",
            y = "Average weekly wage (log scale)",
-           caption = "Source: BLS QCEW, 2024") +
+           caption = "Source: U.S. Bureau of Labor Statistics (QCEW, 2024)") +
       theme_bls()
   }, res = 96)
   
@@ -1163,9 +1165,9 @@ server <- function(input, output, session) {
       scale_y_continuous(labels = function(x) paste0(x, "%"),
                          expand = expansion(mult = c(0.08, 0.12))) +
       labs(title = "Wage premium by workplace-size quartile",
-           subtitle = "Size quartiles and wages are both compared within the same industry and region",
+           subtitle = "Size quartiles and wages are both compared\nwithin the same industry and region",
            x = NULL, y = "Wage vs. industry-region median",
-           caption = "Source: BLS QCEW, 2024 (counties with 50+ employees in the industry)") +
+           caption = "Source: U.S. Bureau of Labor Statistics (QCEW, 2024)\nCounties with 50+ employees in the industry") +
       theme_bls()
   }, res = 96)
   
@@ -1250,13 +1252,62 @@ server <- function(input, output, session) {
   
   # --- END STEP 7 -------------------------------------------------------------
   
-  output$kpi_r2    <- renderValueBox({ valueBox(paste0("R²: ", my_lm_glance$r.squared, 3, " | Adjusted R²: ", my_lm_glance$adj.r.squared) ,"Model Fit", color = "light-blue", width = NULL) })
-  output$kpi_n     <- renderValueBox({ valueBox(length(my_lm$fitted.values), "Model Sample Size (N)", color = "teal", width = NULL) })
-  output$kpi_fstat <- renderValueBox({ valueBox(paste0("F = ", round(my_lm_glance$statistic, 2), " | p = ", my_lm_glance$p.value), "F-Statistic & p-value", color = "green", width = NULL) })
-  
+  fmt_p_val <- function(p) if_else(p < 0.001, "< 0.001", as.character(round(p, 3)))
+
+  output$kpi_r2    <- renderValueBox({
+    valueBox(paste0(round(my_lm_glance$r.squared, 3), " / ", round(my_lm_glance$adj.r.squared, 3)),
+             "R² / Adjusted R² (share of log-wage variation explained)", color = "light-blue", width = NULL)
+  })
+  output$kpi_n     <- renderValueBox({
+    valueBox(comma(nobs(my_lm)), "Model Sample Size (N county-industry rows)", color = "teal", width = NULL)
+  })
+  output$kpi_fstat <- renderValueBox({
+    valueBox(paste0("F = ", comma(round(my_lm_glance$statistic, 1)), ", p ", fmt_p_val(my_lm_glance$p.value)),
+             paste0("F-statistic & p-value (RSE = ", round(my_lm_glance$sigma, 3), " log points)"),
+             color = "green", width = NULL)
+  })
+
+  # Fitted equation with the actual estimates (reference groups = first factor level)
+  output$lm_equation <- renderUI({
+    b <- setNames(round(coef(my_lm), 3), names(coef(my_lm)))
+    terms <- names(b)[-1] |>
+      str_replace("^log\\(workers_per_estab\\)$", "log(workers_per_estab)") |>
+      str_replace("^region", "Region: ") |>
+      str_replace("^industry_clean", "Industry: ")
+    rhs <- paste0(sprintf("%+.3f", b[-1]), " × [", terms, "]", collapse = " ")
+    p(tags$b("Fitted equation: "),
+      tags$code(paste0("log(weekly wage) = ", b[1], " ", rhs)),
+      tags$br(),
+      tags$small(paste0("Reference groups: Region = ", levels(qcew_model$region)[1],
+                        ", Industry = ", levels(qcew_model$industry_clean)[1],
+                        ". Region/Industry terms are 1 for that group and 0 otherwise.")),
+      style = "color: #4a5568;")
+  })
+
   output$lm_coef_table <- renderTable({
-    tibble(Term = my_lm_tidy$term, Estimate = my_lm_tidy$estimate, `p-value` = my_lm_tidy$p.value, `Plain-English Meaning` = lm_coef_meaning)
-  }, striped = TRUE, width = "100%")
+    my_lm_tidy |>
+      mutate(meaning = case_when(
+        term == "(Intercept)" ~
+          sprintf("Predicted log wage for a %s county in %s with 1 worker per establishment (exp = %s/week); a baseline, not a real county",
+                  levels(qcew_model$industry_clean)[1], levels(qcew_model$region)[1], dollar(exp(estimate))),
+        term == "log(workers_per_estab)" ~
+          sprintf("A 1%% larger average workplace is linked to about %.2f%% higher weekly wages; doubling workplace size → about %+.1f%%, holding region and industry fixed",
+                  estimate, 100 * (2^estimate - 1)),
+        startsWith(term, "region") ~
+          sprintf("Counties in the %s pay about %+.1f%% vs. the %s, same industry and workplace size",
+                  str_remove(term, "^region"), 100 * (exp(estimate) - 1), levels(qcew_model$region)[1]),
+        startsWith(term, "industry_clean") ~
+          sprintf("%s pays about %+.1f%% vs. %s, same region and workplace size",
+                  str_remove(term, "^industry_clean"), 100 * (exp(estimate) - 1), levels(qcew_model$industry_clean)[1]),
+        TRUE ~ meaning
+      )) |>
+      transmute(Term = term,
+                Estimate = round(estimate, 3),
+                `Std. Error` = round(std.error, 4),
+                `t-statistic` = round(statistic, 2),
+                `p-value` = fmt_p_val(p.value),
+                `Plain-English Meaning` = meaning)
+  }, striped = TRUE, width = "100%", digits = 3)
   
 
   
@@ -1268,10 +1319,18 @@ server <- function(input, output, session) {
         qcew_model$industry_clean == input$pred_industry
     ], na.rm = TRUE)
 
-    tibble(Metric = c("Predicted Wage", "95% Confidence Interval", "Benchmark Comparison"),
-           Value = c(round(prediction[1], 2), paste(round(prediction[2], 2), "-", round(prediction[3], 2)), 
-                     if (is.na(benchmark)) "No matching data" else if (prediction[1] > benchmark) "Above group median" else "Below group median"
-      )
+    tibble(Metric = c("Predicted weekly wage",
+                      "95% confidence interval (mean wage)",
+                      paste0("Benchmark: median county wage (", input$pred_industry, ", ", input$pred_region, ")"),
+                      "Benchmark comparison"),
+           Value = c(dollar(prediction[1]),
+                     paste(dollar(prediction[2]), "to", dollar(prediction[3])),
+                     if (is.na(benchmark)) "No matching data" else dollar(benchmark),
+                     if (is.na(benchmark)) "No matching data"
+                     else sprintf("%s the group median by %s (%+.1f%%)",
+                                  if (prediction[1] > benchmark) "Above" else "Below",
+                                  dollar(abs(prediction[1] - benchmark)),
+                                  100 * (prediction[1] / benchmark - 1)))
     )
   }, striped = TRUE, width = "100%")
   
@@ -1290,8 +1349,11 @@ server <- function(input, output, session) {
       ggplot(aes(x = annual_avg_wkly_wage)) +
       geom_histogram(bins = 30, fill = "steelblue", color = "white") +
       geom_vline(xintercept = prediction[1, "fit"], color = "red", linetype = "dashed") +
-      labs(title = "Industry Wage Distribution",
-           x = "Average Weekly Wage ($)", y = "Count") +
+      scale_x_continuous(labels = dollar) +
+      labs(title = str_wrap(paste0("County wages: ", input$pred_industry, ", ", input$pred_region), 60),
+           subtitle = "Bars = actual counties; red dashed line = model prediction",
+           x = "Average weekly wage ($)", y = "Number of counties",
+           caption = "Source: U.S. Bureau of Labor Statistics (QCEW, 2024)") +
       theme_bls()
   }, res = 96)  
   
@@ -1300,8 +1362,10 @@ server <- function(input, output, session) {
     ggplot(qcew_model, aes(x = log(workers_per_estab), y = log(annual_avg_wkly_wage))) +
       geom_point(alpha = 0.3) +
       geom_smooth(method = "lm", color = "red") +
-      labs(title = "Workers per Establishment vs. Wages",
-           x = "log Workers per Establishment", y = "Log Weekly Wage") +
+      labs(title = "Workers per establishment vs. weekly wage",
+           subtitle = "All counties and industries pooled (log-log scale)",
+           x = "log(workers per establishment)", y = "log(average weekly wage)",
+           caption = "Source: U.S. Bureau of Labor Statistics (QCEW, 2024)") +
       theme_bls()
   }, res = 96)  
   
@@ -1311,8 +1375,10 @@ output$lm_resid_plot <- renderPlot({
   ggplot(my_lm_aug, aes(x = .fitted, y = .resid)) +
     geom_point(alpha = 0.3) +
     geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
-    labs(title = "Residuals vs. Fitted Values",
-         x = "Fitted Values", y = "Residuals") +
+    labs(title = "Residuals vs. fitted values",
+         subtitle = "Points should scatter evenly around 0 with no pattern",
+         x = "Fitted log(weekly wage)", y = "Residual (log points)",
+         caption = "Source: U.S. Bureau of Labor Statistics (QCEW, 2024)") +
     theme_bls()
 }, res = 96)}
 
