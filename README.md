@@ -1,3 +1,37 @@
+# DATASCI 306 Final Project — WAGES: What Shapes How Much U.S. Workers Earn?
+
+**Team:** Doohee Nam, Gavin Schnowske, Jacob Diry, Jose Perez, Rachel Lee
+
+## Submission Links
+
+| Item | Link |
+| --- | --- |
+| Posit Cloud App | https://01a25ce8-a08c-854a-439e-73e6a4ca7325.share.connect.posit.cloud/ |
+| GitHub Repository | https://github.com/jdiry/DATASCI306_Final_Project |
+| Video Presentation (Google Drive) | https://drive.google.com/drive/folders/1YWPpqmi8wV3Gy0TCkK-dz1Fm7zX1nZus |
+
+The Drive folder contains the full merged presentation (`DATASCI306_Final_Video_Merged.mp4`, Tasks 1–6) as well as each member's individual task recording.
+
+## Project Overview
+
+An interactive 3-tab R Shiny Data Story (`app.R`) built on two BLS (Bureau of Labor Statistics) datasets:
+
+- `bls_timeseries.csv` — monthly CES wages, CPI-U, JOLTS, and unemployment (2015–2025)
+- `bls_qcew_county.csv` — 2024 county-level QCEW employment and wages for Healthcare, Information/Tech/Media, and Retail
+
+**Research questions**
+1. **Time:** Did real (inflation-adjusted) wage growth change after COVID-19?
+2. **Place:** Do average weekly wages differ significantly across U.S. regions and industries?
+3. **Business size:** Do counties with larger establishments pay higher weekly wages?
+
+## How to Run Locally
+
+1. Install R (≥ 4.1.0) and the required packages (see the list below).
+2. Run `Rscript fetch_bls_data.R` to download the data into `data/`.
+3. Open `app.R` in RStudio and click **Run App** (or run `shiny::runApp()`).
+
+---
+
 # Final Project: Where Work Pays - U.S. Wages, Inflation, and Geography
 
 In this final project, you will use official U.S. Bureau of Labor Statistics (BLS) datasets and R (tidyverse, ggplot2, shiny, shinydashboard, and lm()) to build an interactive 3-tab R Shiny Data Story (app.R) investigating how wages, inflation, job turnover, and geographic location interact across the American labor market. Together, these datasets provide monthly macroeconomic time series (2015–2025), county-level industry distributions, and occupational wage percentiles across more than 300 Metropolitan Statistical Areas (MSAs).
